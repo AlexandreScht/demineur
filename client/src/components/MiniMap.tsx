@@ -20,11 +20,10 @@ interface Viewport {
     bh: number;  // total board scrollHeight
 }
 
-export default function MiniMap({ grid, scrollRef, cellPitchPx, maxSize = 96 }: MiniMapProps) {
+export default function MiniMap({ grid, scrollRef, cellPitchPx, maxSize = 110 }: MiniMapProps) {
     const canvasRef = useRef<HTMLCanvasElement>(null);
     const wrapperRef = useRef<HTMLDivElement>(null);
     const [viewport, setViewport] = useState<Viewport | null>(null);
-    const [overflows, setOverflows] = useState(false);
 
     const rows = grid.length;
     const cols = grid[0]?.length || 0;
@@ -39,7 +38,7 @@ export default function MiniMap({ grid, scrollRef, cellPitchPx, maxSize = 96 }: 
         return { mapW: Math.round(w), mapH: Math.round(h) };
     }, [rows, cols, maxSize]);
 
-    // Track scroll position + overflow state.
+    // Track scroll position.
     useEffect(() => {
         const el = scrollRef.current;
         if (!el) return;
@@ -49,8 +48,6 @@ export default function MiniMap({ grid, scrollRef, cellPitchPx, maxSize = 96 }: 
             const bh = el.scrollHeight;
             const vw = el.clientWidth;
             const vh = el.clientHeight;
-            const isOverflowing = bw > vw + 1 || bh > vh + 1;
-            setOverflows(isOverflowing);
             setViewport({ sx: el.scrollLeft, sy: el.scrollTop, vw, vh, bw, bh });
         };
         update();
@@ -147,24 +144,28 @@ export default function MiniMap({ grid, scrollRef, cellPitchPx, maxSize = 96 }: 
         }
     };
 
-    // Hide minimap entirely if the board fits or grid is empty.
-    if (!overflows || !rows || !cols || !viewport) return null;
+    // Hide minimap only if the grid is empty.
+    if (!rows || !cols) return null;
 
-    // Visible viewport rectangle, mapped from board px → minimap px.
-    const vbX = (viewport.sx / viewport.bw) * mapW;
-    const vbY = (viewport.sy / viewport.bh) * mapH;
-    const vbW = (viewport.vw / viewport.bw) * mapW;
-    const vbH = (viewport.vh / viewport.bh) * mapH;
+    // Visible viewport rectangle, mapped from board px → minimap px (clamped inside the map).
+    const showViewport = viewport !== null && viewport.bw > 0 && viewport.bh > 0;
+    let vbX = 0, vbY = 0, vbW = 0, vbH = 0;
+    if (viewport && showViewport) {
+        vbW = Math.min(mapW, Math.max(6, (viewport.vw / viewport.bw) * mapW));
+        vbH = Math.min(mapH, Math.max(6, (viewport.vh / viewport.bh) * mapH));
+        vbX = Math.max(0, Math.min(mapW - vbW, (viewport.sx / viewport.bw) * mapW));
+        vbY = Math.max(0, Math.min(mapH - vbH, (viewport.sy / viewport.bh) * mapH));
+    }
 
     // Suppress unused-var lint; cellPitchPx kept in API for future tuning.
     void cellPitchPx;
 
     return (
         <div
-            className="md:hidden fixed z-40 select-none touch-none"
+            className="fixed z-40 select-none touch-none"
             style={{
-                top: 'calc(max(0.5rem, env(safe-area-inset-top)) + 56px)',
-                right: 'max(0.5rem, env(safe-area-inset-right))',
+                top: 'calc(max(0.5rem, env(safe-area-inset-top)) + 64px)',
+                right: 'max(0.75rem, env(safe-area-inset-right))',
             }}
         >
             <div
@@ -173,10 +174,10 @@ export default function MiniMap({ grid, scrollRef, cellPitchPx, maxSize = 96 }: 
                 onPointerMove={onPointerMove}
                 onPointerUp={onPointerUp}
                 onPointerCancel={onPointerUp}
-                className="relative rounded-lg overflow-hidden glass-strong"
+                className="relative rounded-lg overflow-hidden glass-strong border border-white/15"
                 style={{
-                    width: mapW + 8,
-                    height: mapH + 8,
+                    width: mapW + 10,
+                    height: mapH + 10,
                     padding: 4,
                     cursor: 'pointer',
                 }}
@@ -186,18 +187,20 @@ export default function MiniMap({ grid, scrollRef, cellPitchPx, maxSize = 96 }: 
                     style={{ width: mapW, height: mapH, display: 'block', borderRadius: 4 }}
                 />
                 {/* Visible viewport rectangle */}
-                <div
-                    className="absolute pointer-events-none rounded-[3px]"
-                    style={{
-                        left: 4 + vbX,
-                        top: 4 + vbY,
-                        width: Math.max(6, vbW),
-                        height: Math.max(6, vbH),
-                        border: '1.5px solid rgba(56, 189, 248, 0.95)',
-                        boxShadow: '0 0 8px rgba(56, 189, 248, 0.6), inset 0 0 0 1px rgba(255,255,255,0.25)',
-                        background: 'rgba(56, 189, 248, 0.1)',
-                    }}
-                />
+                {showViewport && (
+                    <div
+                        className="absolute pointer-events-none rounded-[3px]"
+                        style={{
+                            left: 4 + vbX,
+                            top: 4 + vbY,
+                            width: vbW,
+                            height: vbH,
+                            border: '1.5px solid var(--accent, #22d3ee)',
+                            boxShadow: '0 0 8px color-mix(in srgb, var(--accent, #22d3ee) 60%, transparent), inset 0 0 0 1px rgba(255,255,255,0.25)',
+                            background: 'color-mix(in srgb, var(--accent, #22d3ee) 12%, transparent)',
+                        }}
+                    />
+                )}
             </div>
         </div>
     );

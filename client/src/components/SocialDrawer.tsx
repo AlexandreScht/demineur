@@ -2,8 +2,9 @@
 import { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { socket } from '@/utils/socket';
-import { Friend } from '@/utils/types';
-import { Users, UserPlus, X, Send, Circle, Trash2, Copy, Check } from 'lucide-react';
+import { Friend, ThemeKey } from '@/utils/types';
+import { Users, UserPlus, X, Send, Circle, Trash2, Copy, Check, MailPlus } from 'lucide-react';
+import { isInfiniteMode, themeFor } from '@/utils/theme';
 import { toast } from 'sonner';
 
 interface Props {
@@ -13,6 +14,24 @@ interface Props {
     variant?: 'drawer' | 'panel';
     activePseudo?: string | null;
     activeTag?: string | null;
+    currentRoomId?: string | null;
+}
+
+const THEME_STYLES: Record<ThemeKey, { text: string; badge: string; dot: string; button: string; glow: string }> = {
+    cyan: { text: 'text-cyan-accent', badge: 'bg-cyan-400/15 text-cyan-200 border-cyan-300/30', dot: 'text-cyan-400', button: 'from-cyan-300 to-sky-300', glow: 'shadow-[0_0_12px_rgba(56,189,248,0.4)]' },
+    violet: { text: 'text-violet-accent', badge: 'bg-violet-400/15 text-violet-200 border-violet-300/30', dot: 'text-violet-400', button: 'from-violet-300 to-fuchsia-300', glow: 'shadow-[0_0_12px_rgba(167,139,250,0.4)]' },
+    mint: { text: 'text-mint-accent', badge: 'bg-emerald-400/15 text-emerald-200 border-emerald-300/30', dot: 'text-emerald-400', button: 'from-emerald-300 to-teal-300', glow: 'shadow-[0_0_12px_rgba(52,211,153,0.4)]' },
+    amber: { text: 'text-amber-accent', badge: 'bg-amber-400/15 text-amber-200 border-amber-300/30', dot: 'text-amber-400', button: 'from-amber-300 to-yellow-300', glow: 'shadow-[0_0_12px_rgba(251,191,36,0.4)]' },
+    coral: { text: 'text-coral-accent', badge: 'bg-rose-400/15 text-rose-200 border-rose-300/30', dot: 'text-rose-400', button: 'from-rose-300 to-pink-300', glow: 'shadow-[0_0_12px_rgba(251,113,133,0.4)]' },
+};
+
+function gameLabel(f: Friend): string {
+    const infinite = isInfiniteMode(f.gameMode);
+    if (f.roomKind === 'versus') return 'Versus';
+    if (f.gameType === 'hexcells') {
+        return `Hexcells · ${infinite ? 'Infini' : 'Classique'}${infinite && f.gameLevel ? ` · Lv ${f.gameLevel}` : ''}`;
+    }
+    return `Démineur${infinite ? ' · Infini' : f.gameDifficulty ? ` · ${f.gameDifficulty}` : ''}${infinite && f.gameLevel ? ` · Lv ${f.gameLevel}` : ''}`;
 }
 
 const friendKey = (p: string, t: string) => `${p}#${t}`;
@@ -23,11 +42,13 @@ export default function SocialDrawer({
     variant = 'drawer',
     activePseudo,
     activeTag,
+    currentRoomId,
 }: Props) {
     const [friends, setFriends] = useState<Friend[]>([]);
     const [hasFetched, setHasFetched] = useState(false);
     const [addInput, setAddInput] = useState('');
     const [pendingOutgoing, setPendingOutgoing] = useState<Set<string>>(new Set());
+    const [pendingInvites, setPendingInvites] = useState<Set<string>>(new Set());
     const [copied, setCopied] = useState(false);
 
     // Panel is always open; drawer polls only while open
@@ -83,6 +104,24 @@ export default function SocialDrawer({
             setPendingOutgoing(prev => { const next = new Set(prev); next.delete(k); return next; });
             toast(`${fromPseudo}#${fromTag} a refusé votre demande`);
         }
+        function onRoomInviteSent({ friendPseudo, friendTag }: { friendPseudo: string; friendTag: string }) {
+            const k = friendKey(friendPseudo, friendTag);
+            setPendingInvites(prev => { const next = new Set(prev); next.add(k); return next; });
+            toast.success(`Invitation envoyée à ${friendPseudo}#${friendTag}`);
+            setTimeout(() => {
+                setPendingInvites(prev => { const next = new Set(prev); next.delete(k); return next; });
+            }, 60_000);
+        }
+        function onRoomInviteDeclined(d: { byPseudo?: string; byTag?: string; fromPseudo?: string; fromTag?: string }) {
+            const p = d.byPseudo ?? d.fromPseudo ?? '';
+            const t = d.byTag ?? d.fromTag ?? '';
+            const k = friendKey(p, t);
+            setPendingInvites(prev => { const next = new Set(prev); next.delete(k); return next; });
+            toast(`${p}#${t} a refusé votre invitation`);
+        }
+        function onRoomInviteError({ reason }: { reason?: string }) {
+            toast.error(reason || 'Impossible d\'envoyer l\'invitation');
+        }
         function onFriendStatusUpdate(updated: Friend) {
             setFriends(prev => {
                 const k = friendKey(updated.pseudo, updated.tag);
@@ -105,6 +144,9 @@ export default function SocialDrawer({
         socket.on('join_request_sent', onJoinRequestSent);
         socket.on('join_request_error', onJoinRequestError);
         socket.on('join_request_declined', onJoinRequestDeclined);
+        socket.on('room_invite_sent', onRoomInviteSent);
+        socket.on('room_invite_declined', onRoomInviteDeclined);
+        socket.on('room_invite_error', onRoomInviteError);
         return () => {
             socket.off('friends_list', onFriendsList);
             socket.off('friend_added', onFriendAdded);
@@ -117,6 +159,9 @@ export default function SocialDrawer({
             socket.off('join_request_sent', onJoinRequestSent);
             socket.off('join_request_error', onJoinRequestError);
             socket.off('join_request_declined', onJoinRequestDeclined);
+            socket.off('room_invite_sent', onRoomInviteSent);
+            socket.off('room_invite_declined', onRoomInviteDeclined);
+            socket.off('room_invite_error', onRoomInviteError);
         };
     }, []);
 
@@ -128,6 +173,11 @@ export default function SocialDrawer({
 
     const handleRequestJoin = (f: Friend) => {
         socket.emit('request_join', { friendPseudo: f.pseudo, friendTag: f.tag });
+    };
+
+    const handleInvite = (f: Friend) => {
+        if (!currentRoomId) return;
+        socket.emit('invite_friend', { friendPseudo: f.pseudo, friendTag: f.tag, roomId: currentRoomId });
     };
 
     const handleRemove = (f: Friend) => {
@@ -229,8 +279,11 @@ export default function SocialDrawer({
                         {sortedFriends.map((f) => {
                             const k = friendKey(f.pseudo, f.tag);
                             const pending = pendingOutgoing.has(k);
-                            const isHardcore = f.gameMode === 'hardcore';
-                            const inGameTextColor = isHardcore ? 'text-violet-accent' : 'text-cyan-accent';
+                            const invited = pendingInvites.has(k);
+                            const st = THEME_STYLES[themeFor(f.gameType || 'minesweeper', isInfiniteMode(f.gameMode) ? 'infinite' : 'classic', f.roomKind || 'coop')];
+                            const sameRoom = !!currentRoomId && f.roomId === currentRoomId;
+                            const canInvite = !!currentRoomId && f.online && f.roomId !== currentRoomId;
+                            const canJoin = f.inGame && !sameRoom;
                             return (
                                 <div
                                     key={k}
@@ -239,9 +292,7 @@ export default function SocialDrawer({
                                     <div className="relative shrink-0">
                                         <div className={`w-9 h-9 rounded-lg flex items-center justify-center font-bold text-sm border ${
                                             f.inGame
-                                                ? isHardcore
-                                                    ? 'bg-violet-400/15 text-violet-200 border-violet-300/30'
-                                                    : 'bg-cyan-400/15 text-cyan-200 border-cyan-300/30'
+                                                ? st.badge
                                                 : f.online
                                                     ? 'bg-emerald-400/15 text-emerald-200 border-emerald-300/30'
                                                     : 'bg-slate-700/40 text-slate-400 border-slate-600/40'
@@ -251,7 +302,7 @@ export default function SocialDrawer({
                                         <Circle
                                             className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 fill-current ${
                                                 f.inGame
-                                                    ? isHardcore ? 'text-violet-400' : 'text-cyan-400'
+                                                    ? st.dot
                                                     : f.online ? 'text-emerald-400' : 'text-slate-600'
                                             } drop-shadow`}
                                             strokeWidth={2.5}
@@ -266,9 +317,8 @@ export default function SocialDrawer({
                                             {f.notFound ? (
                                                 <span className="text-slate-500">Compte introuvable</span>
                                             ) : f.inGame ? (
-                                                <span className={inGameTextColor}>
-                                                    En jeu · <span className="capitalize">{f.gameDifficulty || ''}</span>
-                                                    {isHardcore && f.gameLevel ? ` · Lv ${f.gameLevel}` : ''}
+                                                <span className={`${st.text} capitalize`}>
+                                                    {gameLabel(f)}
                                                 </span>
                                             ) : f.online ? (
                                                 <span className="text-emerald-300/80">En ligne</span>
@@ -278,7 +328,27 @@ export default function SocialDrawer({
                                         </div>
                                     </div>
 
-                                    {f.inGame && (
+                                    {sameRoom && (
+                                        <span className="shrink-0 px-1.5 py-0.5 rounded-md text-[9px] font-bold tracking-wider border border-white/10 text-slate-400 bg-white/5">
+                                            DANS LA SALLE
+                                        </span>
+                                    )}
+                                    {canInvite && (
+                                        <button
+                                            onClick={() => handleInvite(f)}
+                                            disabled={invited}
+                                            title={invited ? 'Invitation envoyée…' : 'Inviter dans votre partie'}
+                                            className={`shrink-0 px-2.5 py-1.5 rounded-lg text-[11px] font-bold flex items-center gap-1 transition-all ${
+                                                invited
+                                                    ? 'glass text-slate-400 cursor-not-allowed'
+                                                    : 'bg-gradient-to-r from-amber-300 to-emerald-300 text-slate-950 hover:brightness-110 active:scale-95 shadow-[0_0_12px_rgba(52,211,153,0.4)]'
+                                            }`}
+                                        >
+                                            <MailPlus className="w-3 h-3" />
+                                            {invited ? 'INVITÉ' : 'INVITER'}
+                                        </button>
+                                    )}
+                                    {canJoin && (
                                         <button
                                             onClick={() => handleRequestJoin(f)}
                                             disabled={pending}
@@ -286,9 +356,7 @@ export default function SocialDrawer({
                                             className={`shrink-0 px-2.5 py-1.5 rounded-lg text-[11px] font-bold flex items-center gap-1 transition-all ${
                                                 pending
                                                     ? 'glass text-slate-400 cursor-not-allowed'
-                                                    : isHardcore
-                                                        ? 'bg-gradient-to-r from-violet-300 to-fuchsia-300 text-slate-950 hover:brightness-110 active:scale-95 shadow-[0_0_12px_rgba(167,139,250,0.4)]'
-                                                        : 'bg-gradient-to-r from-cyan-300 to-sky-300 text-slate-950 hover:brightness-110 active:scale-95 shadow-[0_0_12px_rgba(56,189,248,0.4)]'
+                                                    : `bg-gradient-to-r ${st.button} text-slate-950 hover:brightness-110 active:scale-95 ${st.glow}`
                                             }`}
                                         >
                                             <Send className="w-3 h-3" />

@@ -1,22 +1,16 @@
 "use client";
 import { useEffect, useRef, useState, useMemo, useCallback } from 'react';
-
-interface HexCell {
-  col: number;
-  row: number;
-  isMine: boolean;
-  revealed: boolean;
-  flagged: boolean;
-  active: boolean;
-}
+import type { HexCellView, HexOrientation, ThemeKey } from '@/utils/types';
 
 interface HexMiniMapProps {
-  grid: HexCell[][];
+  grid?: HexCellView[][];
   scrollRef: React.RefObject<HTMLDivElement | null>;
   /** Maximum minimap edge in CSS px. */
   maxSize?: number;
   /** Orientation of hexes: pointy or flat */
-  orient: "pointy" | "flat";
+  orient: HexOrientation;
+  /** Theme tint for the viewport frame (default mint). */
+  theme?: ThemeKey;
 }
 
 interface Viewport {
@@ -28,14 +22,14 @@ interface Viewport {
   bh: number;
 }
 
-export default function HexMiniMap({ grid, scrollRef, maxSize = 110, orient }: HexMiniMapProps) {
+export default function HexMiniMap({ grid, scrollRef, maxSize = 110, orient, theme = 'mint' }: HexMiniMapProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const wrapperRef = useRef<HTMLDivElement>(null);
   const [viewport, setViewport] = useState<Viewport | null>(null);
-  const [overflows, setOverflows] = useState(false);
 
-  const cols = grid.length;
-  const rows = grid[0]?.length || 0;
+  const safeGrid = useMemo(() => Array.isArray(grid) ? grid : [], [grid]);
+  const cols = safeGrid.length;
+  const rows = Array.isArray(safeGrid[0]) ? safeGrid[0].length : 0;
 
   // Minimap dimensions — proportional to the board, capped by maxSize.
   const { mapW, mapH } = useMemo(() => {
@@ -59,7 +53,7 @@ export default function HexMiniMap({ grid, scrollRef, maxSize = 110, orient }: H
     return { mapW: Math.round(w), mapH: Math.round(h) };
   }, [rows, cols, maxSize, orient]);
 
-  // Track scroll position + overflow state.
+  // Track scroll position.
   useEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
@@ -69,8 +63,6 @@ export default function HexMiniMap({ grid, scrollRef, maxSize = 110, orient }: H
       const bh = el.scrollHeight;
       const vw = el.clientWidth;
       const vh = el.clientHeight;
-      const isOverflowing = bw > vw + 1 || bh > vh + 1;
-      setOverflows(isOverflowing);
       setViewport({ sx: el.scrollLeft, sy: el.scrollTop, vw, vh, bw, bh });
     };
     update();
@@ -84,7 +76,7 @@ export default function HexMiniMap({ grid, scrollRef, maxSize = 110, orient }: H
       ro.disconnect();
       window.removeEventListener('resize', update);
     };
-  }, [scrollRef, grid]);
+  }, [scrollRef, safeGrid]);
 
   // Paint hex cells onto the canvas.
   useEffect(() => {
@@ -107,8 +99,10 @@ export default function HexMiniMap({ grid, scrollRef, maxSize = 110, orient }: H
 
     // Compute hex positions in minimap coordinates
     for (let c = 0; c < cols; c++) {
+      const column = safeGrid[c];
+      if (!Array.isArray(column)) continue;
       for (let r = 0; r < rows; r++) {
-        const cell = grid[c]?.[r];
+        const cell = column[r];
         if (!cell || !cell.active) continue;
 
         // Map hex position to minimap coords
@@ -150,7 +144,7 @@ export default function HexMiniMap({ grid, scrollRef, maxSize = 110, orient }: H
         ctx.fill();
       }
     }
-  }, [grid, rows, cols, mapW, mapH, orient]);
+  }, [safeGrid, rows, cols, mapW, mapH, orient]);
 
   // Tap or drag on the minimap to scroll the board.
   const scrollFromPoint = useCallback((clientX: number, clientY: number) => {
@@ -186,14 +180,27 @@ export default function HexMiniMap({ grid, scrollRef, maxSize = 110, orient }: H
     }
   };
 
-  // Hide minimap if the board fits or grid is empty.
-  if (!overflows || !rows || !cols || !viewport) return null;
+  const palette = theme === 'coral'
+    ? { border: 'rgba(251, 113, 133, 0.95)', glow: 'rgba(251, 113, 133, 0.6)', bg: 'rgba(251, 113, 133, 0.12)' }
+    : theme === 'amber'
+      ? { border: 'rgba(251, 191, 36, 0.95)', glow: 'rgba(251, 191, 36, 0.6)', bg: 'rgba(251, 191, 36, 0.1)' }
+      : { border: 'rgba(52, 211, 153, 0.95)', glow: 'rgba(52, 211, 153, 0.6)', bg: 'rgba(52, 211, 153, 0.1)' };
+  const frameBorder = palette.border;
+  const frameGlow = palette.glow;
+  const frameBg = palette.bg;
 
-  // Visible viewport rectangle mapped to minimap.
-  const vbX = (viewport.sx / viewport.bw) * mapW;
-  const vbY = (viewport.sy / viewport.bh) * mapH;
-  const vbW = (viewport.vw / viewport.bw) * mapW;
-  const vbH = (viewport.vh / viewport.bh) * mapH;
+  // Hide minimap only if the grid is empty.
+  if (!rows || !cols) return null;
+
+  // Visible viewport rectangle mapped to minimap (clamped inside the map).
+  const showViewport = viewport !== null && viewport.bw > 0 && viewport.bh > 0;
+  let vbX = 0, vbY = 0, vbW = 0, vbH = 0;
+  if (viewport && showViewport) {
+    vbW = Math.min(mapW, Math.max(6, (viewport.vw / viewport.bw) * mapW));
+    vbH = Math.min(mapH, Math.max(6, (viewport.vh / viewport.bh) * mapH));
+    vbX = Math.max(0, Math.min(mapW - vbW, (viewport.sx / viewport.bw) * mapW));
+    vbY = Math.max(0, Math.min(mapH - vbH, (viewport.sy / viewport.bh) * mapH));
+  }
 
   return (
     <div
@@ -222,18 +229,20 @@ export default function HexMiniMap({ grid, scrollRef, maxSize = 110, orient }: H
           style={{ width: mapW, height: mapH, display: 'block', borderRadius: 4 }}
         />
         {/* Visible viewport rectangle */}
-        <div
-          className="absolute pointer-events-none rounded-[3px]"
-          style={{
-            left: 4 + vbX,
-            top: 4 + vbY,
-            width: Math.max(6, vbW),
-            height: Math.max(6, vbH),
-            border: '1.5px solid rgba(52, 211, 153, 0.95)',
-            boxShadow: '0 0 8px rgba(52, 211, 153, 0.6), inset 0 0 0 1px rgba(255,255,255,0.25)',
-            background: 'rgba(52, 211, 153, 0.1)',
-          }}
-        />
+        {showViewport && (
+          <div
+            className="absolute pointer-events-none rounded-[3px]"
+            style={{
+              left: 4 + vbX,
+              top: 4 + vbY,
+              width: vbW,
+              height: vbH,
+              border: `1.5px solid ${frameBorder}`,
+              boxShadow: `0 0 8px ${frameGlow}, inset 0 0 0 1px rgba(255,255,255,0.25)`,
+              background: frameBg,
+            }}
+          />
+        )}
       </div>
     </div>
   );

@@ -5,7 +5,7 @@ require('dotenv').config();
 
 const client = new Client({
   connectionString: process.env.DATABASE_URL,
-  ssl: { rejectUnauthorized: false }
+  ssl: process.env.DATABASE_SSL === 'false' ? false : { rejectUnauthorized: false }
 });
 
 const db = drizzle(client, { schema });
@@ -14,6 +14,10 @@ const db = drizzle(client, { schema });
 // Run migrations manually via: pnpm db:migrate
 async function connect() {
     await client.connect();
+  await client.query(`
+    ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "game_type" varchar(32);
+    ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "room_kind" varchar(32);
+  `);
     console.log('Connected to PostgreSQL database');
 }
 

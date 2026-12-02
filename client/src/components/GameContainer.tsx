@@ -1,23 +1,29 @@
 "use client";
 import { motion } from 'framer-motion';
 import { ReactNode } from 'react';
+import { ThemeKey } from '@/utils/types';
 
 interface GameContainerProps {
   isExploding: boolean;
   children: ReactNode;
   difficulty?: string;
+  theme?: ThemeKey;
 }
 
-const GameContainer = ({ isExploding, children, difficulty }: GameContainerProps) => {
+const GameContainer = ({ isExploding, children, difficulty, theme = 'cyan' }: GameContainerProps) => {
   return (
     <motion.div
+      data-theme={theme}
       animate={isExploding ? { x: [-10, 10, -10, 10, 0], y: [-5, 5, -5, 5, 0] } : {}}
       transition={{ duration: 0.5 }}
-      className={`min-h-screen text-white flex flex-col items-center justify-start pt-3 pb-6 px-1 md:pt-8 md:pb-16 md:px-6 relative ${isExploding ? 'overflow-hidden' : ''}`}
+      className={`theme-root min-h-screen text-white flex flex-col items-center justify-start pt-3 pb-6 px-1 md:pt-8 md:pb-16 md:px-6 relative ${isExploding ? 'overflow-hidden' : ''}`}
     >
       {/* Floating ambient blobs */}
       <div className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
-        <div className="absolute top-[-10%] left-[-5%] w-[40rem] h-[40rem] rounded-full bg-cyan-500/15 blur-[120px] animate-float-blob" />
+        <div
+          className="absolute top-[-10%] left-[-5%] w-[40rem] h-[40rem] rounded-full blur-[120px] animate-float-blob"
+          style={{ backgroundColor: 'color-mix(in srgb, var(--accent) 16%, transparent)' }}
+        />
         <div className="absolute top-[30%] right-[-10%] w-[35rem] h-[35rem] rounded-full bg-violet-500/15 blur-[120px] animate-float-blob" style={{ animationDelay: '-4s' }} />
         <div className="absolute bottom-[-15%] left-[20%] w-[40rem] h-[40rem] rounded-full bg-emerald-500/10 blur-[120px] animate-float-blob" style={{ animationDelay: '-8s' }} />
       </div>

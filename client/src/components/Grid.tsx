@@ -15,10 +15,19 @@ interface GridProps {
   myRole?: 'P1' | 'P2' | null;
   skipRows?: number[];
   mobileFlagMode?: boolean;
+  onCellClick?: (x: number, y: number) => void;
+  onCellFlag?: (x: number, y: number) => void;
+  onCellScan?: (x: number, y: number) => void;
+  disableCursors?: boolean;
+  highlightCell?: { x: number; y: number } | null;
+  lockToCell?: { x: number; y: number } | null;
+  lockReady?: boolean;
 }
 
 interface CellProps {
     cell: CellData;
+    highlighted?: boolean;
+    lock?: 'out' | 'target' | 'ready';
     onClick: () => void;
     onRightClick: (e: React.MouseEvent) => void;
     onTap: () => void;
@@ -28,7 +37,7 @@ interface CellProps {
 const LONG_PRESS_MS = 380;
 const MOVE_TOLERANCE_PX = 10;
 
-const Cell = ({ cell, onClick, onRightClick, onTap, onLongPress }: CellProps) => {
+const Cell = ({ cell, highlighted, lock, onClick, onRightClick, onTap, onLongPress }: CellProps) => {
     const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const longPressFiredRef = useRef(false);
     const touchStartRef = useRef<{ x: number; y: number } | null>(null);
@@ -105,7 +114,7 @@ const Cell = ({ cell, onClick, onRightClick, onTap, onLongPress }: CellProps) =>
             } else {
                 content = <Bomb className="w-4 h-4 md:w-5 md:h-5 text-rose-400/90" />;
             }
-        } else if (cell.neighborCount > 0) {
+        } else if (cell.lyingNumbers || (cell.neighborCount ?? 0) > 0) {
             if (cell.lyingNumbers) {
                 content = (
                     <div className="flex items-center justify-center gap-[0.12rem] w-full h-full">
@@ -127,25 +136,36 @@ const Cell = ({ cell, onClick, onRightClick, onTap, onLongPress }: CellProps) =>
                     'text-teal-300',
                     'text-slate-300',
                 ];
-                content = <span className={`text-xs md:text-sm font-bold ${colors[cell.neighborCount]}`}>{cell.neighborCount}</span>;
+                content = <span className={`text-xs md:text-sm font-bold ${colors[cell.neighborCount ?? 0]}`}>{cell.neighborCount}</span>;
             }
         }
     } else {
         if (cell.flag === 1) content = <Flag className="w-4 h-4 md:w-5 md:h-5 text-rose-400/90" />;
         if (cell.flag === 2) content = <HelpCircle className="w-4 h-4 md:w-6 md:h-6 text-violet-300/90" />;
-        if (cell.scanned === 'mine') {
+        if (highlighted && cell.flag === 0) {
+            styleClass = "border-amber-300/90 ring-2 ring-amber-300/70 bg-amber-400/25 shadow-[0_0_16px_rgba(251,191,36,0.65)] animate-pulse";
+            content = <span className="block w-2 h-2 rounded-full bg-amber-300 shadow-[0_0_8px_rgba(251,191,36,0.9)]" />;
+        } else if (cell.scanned === 'mine') {
             styleClass = "bg-rose-800/40 border-rose-700/50";
         } else if (cell.scanned === 'safe') {
             styleClass = "bg-emerald-700/40 border-emerald-600/50";
         }
     }
 
+    if (lock === 'ready' && !cell.isOpen) {
+        styleClass = "border-emerald-300/90 ring-2 ring-emerald-300/70 bg-emerald-400/25 shadow-[0_0_16px_rgba(52,211,153,0.65)]";
+        content = <span className="text-emerald-200 font-bold text-base md:text-lg leading-none drop-shadow-[0_0_6px_rgba(52,211,153,0.9)]">✓</span>;
+    }
+    const inert = lock === 'out' || lock === 'ready';
+    const cursorClass = lock === 'out' ? "opacity-50 cursor-not-allowed" : lock === 'ready' ? "cursor-default" : "cursor-pointer";
+
     return (
         <motion.div
             initial={{ scale: 0.8, opacity: 0 }}
             animate={{ scale: 1, opacity: 1 }}
             className={cn(
-                "w-full aspect-square border rounded-md flex items-center justify-center cursor-pointer select-none transition-colors duration-100",
+                cursorClass,
+                "w-full aspect-square border rounded-md flex items-center justify-center select-none transition-colors duration-100",
                 styleClass
             )}
             style={{ touchAction: 'manipulation' }}
@@ -155,15 +175,15 @@ const Cell = ({ cell, onClick, onRightClick, onTap, onLongPress }: CellProps) =>
             onTouchMove={handleTouchMove}
             onTouchEnd={handleTouchEnd}
             onTouchCancel={handleTouchCancel}
-            whileHover={{ scale: 1.06, zIndex: 10 }}
-            whileTap={{ scale: 0.94 }}
+            whileHover={inert ? undefined : { scale: 1.06, zIndex: 10 }}
+            whileTap={inert ? undefined : { scale: 0.94 }}
         >
             {content}
         </motion.div>
     );
 };
 
-export default function Grid({ grid, roomId, isScanning, onScan, skipRows, mobileFlagMode }: GridProps) {
+export default function Grid({ grid, roomId, isScanning, onScan, myRole, skipRows, mobileFlagMode, onCellClick, onCellFlag, onCellScan, disableCursors, highlightCell, lockToCell, lockReady }: GridProps) {
     const [cursors, setCursors] = useState<{ [id: string]: { x: number, y: number, role: 'P1'|'P2' } }>({});
     const lastEmit = useRef(0);
     const [isMobile, setIsMobile] = useState(false);
@@ -175,7 +195,12 @@ export default function Grid({ grid, roomId, isScanning, onScan, skipRows, mobil
         return () => window.removeEventListener('resize', check);
     }, []);
 
+    const emitClick = (x: number, y: number) => onCellClick ? onCellClick(x, y) : socket.emit('click_cell', { x, y, roomId });
+    const emitFlag = (x: number, y: number) => onCellFlag ? onCellFlag(x, y) : socket.emit('flag_cell', { x, y, roomId });
+    const emitScan = (x: number, y: number) => onCellScan ? onCellScan(x, y) : socket.emit('scan_cell', { x, y, roomId });
+
     useEffect(() => {
+        if (disableCursors) return;
         socket.on('partner_cursor', ({ id, x, y, role }) => {
             setCursors(prev => ({ ...prev, [id]: { x, y, role } }));
         });
@@ -192,9 +217,10 @@ export default function Grid({ grid, roomId, isScanning, onScan, skipRows, mobil
             socket.off('partner_cursor');
             socket.off('partner_leave');
         };
-    }, []);
+    }, [disableCursors]);
 
     const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+        if (disableCursors) return;
         const now = Date.now();
         if (now - lastEmit.current < 30) return;
 
@@ -202,59 +228,76 @@ export default function Grid({ grid, roomId, isScanning, onScan, skipRows, mobil
         const x = ((e.clientX - rect.left) / rect.width) * 100;
         const y = ((e.clientY - rect.top) / rect.height) * 100;
 
-        socket.emit('cursor_move', { x, y, roomId });
+        socket.emit('cursor_move', { x, y, roomId, role: myRole ?? undefined });
         lastEmit.current = now;
     };
 
     const handleMouseLeave = () => {
+        if (disableCursors) return;
         socket.emit('cursor_leave', { roomId });
     };
 
     // Desktop mouse: left-click reveals (or scans). On mobile devices that
     // synthesize click events (rare since touchend preventDefault suppresses them),
     // honour the flag-mode toggle so tapping flags instead of revealing.
+    // Lock (Versus synchronized start): only the target cell is clickable, and
+    // only until the player is ready. Returns the lock state for a cell.
+    const lockOf = (x: number, y: number): 'out' | 'target' | 'ready' | undefined => {
+        if (lockToCell == null) return undefined;
+        if (lockToCell.x !== x || lockToCell.y !== y) return 'out';
+        return lockReady ? 'ready' : 'target';
+    };
+
     const handleMouseClick = (x: number, y: number) => {
+        const lock = lockOf(x, y);
+        if (lock === 'out' || lock === 'ready') return;
+        if (lock === 'target') { emitClick(x, y); return; }
         if (isScanning) {
-            socket.emit('scan_cell', { x, y, roomId });
+            emitScan(x, y);
             onScan();
         } else if (isMobile && mobileFlagMode) {
-            socket.emit('flag_cell', { x, y, roomId });
+            emitFlag(x, y);
         } else {
-            socket.emit('click_cell', { x, y, roomId });
+            emitClick(x, y);
         }
     };
 
     const handleRightClick = (e: React.MouseEvent, x: number, y: number) => {
         e.preventDefault();
-        socket.emit('flag_cell', { x, y, roomId });
+        if (lockOf(x, y)) return;
+        emitFlag(x, y);
     };
 
     // Mobile touch: short tap respects mobileFlagMode AND never reveals a flagged cell —
     // a tap on a flag/question simply cycles its state without opening the cell.
     const handleTouchTap = (cell: CellData, x: number, y: number) => {
+        const lock = lockOf(x, y);
+        if (lock === 'out' || lock === 'ready') return;
+        if (lock === 'target') { emitClick(x, y); return; }
         if (isScanning) {
-            socket.emit('scan_cell', { x, y, roomId });
+            emitScan(x, y);
             onScan();
             return;
         }
         if (cell.isOpen) return;
         if (cell.flag !== 0) {
             // Cycle flag state on a flagged/question cell — never reveal.
-            socket.emit('flag_cell', { x, y, roomId });
+            emitFlag(x, y);
             return;
         }
         if (mobileFlagMode) {
-            socket.emit('flag_cell', { x, y, roomId });
+            emitFlag(x, y);
         } else {
-            socket.emit('click_cell', { x, y, roomId });
+            emitClick(x, y);
         }
     };
 
     // Mobile long-press: always places/cycles a flag on a closed cell.
     const handleTouchLongPress = (cell: CellData, x: number, y: number) => {
+        if (lockOf(x, y)) return;
         if (cell.isOpen) return;
         if (isScanning) return;
-        socket.emit('flag_cell', { x, y, roomId });
+        emitFlag(x, y);
     };
 
     return (
@@ -277,6 +320,8 @@ export default function Grid({ grid, roomId, isScanning, onScan, skipRows, mobil
                         <Cell
                             key={`${x}-${y}`}
                             cell={cell}
+                            highlighted={!!highlightCell && highlightCell.x === x && highlightCell.y === y && !cell.isOpen}
+                            lock={lockOf(x, y)}
                             onClick={() => handleMouseClick(x, y)}
                             onRightClick={(e) => handleRightClick(e, x, y)}
                             onTap={() => handleTouchTap(cell, x, y)}

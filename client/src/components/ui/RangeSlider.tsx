@@ -110,7 +110,7 @@ export default function RangeSlider({
         // touch-action: none so a horizontal drag isn't swallowed by the
         // body-level `pan-x pan-y` that we use to block pinch-zoom.
         style={{ touchAction: 'none' }}
-        className="relative w-full h-9 flex items-center cursor-pointer select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300/60 rounded-full"
+        className="relative w-full h-9 flex items-center cursor-pointer select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-[color-mix(in_srgb,var(--accent,#38bdf8)_60%,transparent)] rounded-full"
       >
         {/* Track Background */}
         <div className="absolute left-0 right-0 h-2.5 bg-white/5 rounded-full overflow-hidden border border-white/5 backdrop-blur-sm pointer-events-none">
@@ -119,8 +119,8 @@ export default function RangeSlider({
             className="h-full rounded-full transition-all duration-150 relative"
             style={{
               width: `${percentage}%`,
-              background: 'linear-gradient(90deg, #38bdf8 0%, #a78bfa 100%)',
-              boxShadow: '0 0 12px rgba(56, 189, 248, 0.5)',
+              background: 'linear-gradient(90deg, var(--accent, #38bdf8) 0%, var(--accent-soft, #7dd3fc) 100%)',
+              boxShadow: '0 0 12px color-mix(in srgb, var(--accent, #38bdf8) 50%, transparent)',
             }}
           >
             <div className="absolute inset-0 rounded-full bg-gradient-to-b from-white/30 to-transparent" />
@@ -147,7 +147,7 @@ export default function RangeSlider({
             left: `${percentage}%`,
             background: 'linear-gradient(135deg, #ffffff 0%, #e0e7ff 100%)',
             boxShadow:
-              '0 0 0 1px rgba(56,189,248,0.6), 0 0 18px rgba(56,189,248,0.5), inset 0 1px 0 rgba(255,255,255,0.9), inset 0 -1px 0 rgba(0,0,0,0.15)',
+              '0 0 0 1px color-mix(in srgb, var(--accent, #38bdf8) 60%, transparent), 0 0 18px color-mix(in srgb, var(--accent, #38bdf8) 50%, transparent), inset 0 1px 0 rgba(255,255,255,0.9), inset 0 -1px 0 rgba(0,0,0,0.15)',
           }}
         />
       </div>

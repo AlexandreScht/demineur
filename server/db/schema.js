@@ -8,6 +8,8 @@ const users = pgTable('users', {
   gameMode: varchar('game_mode', { length: 32 }),
   gameDifficulty: varchar('game_difficulty', { length: 32 }),
   gameLevel: integer('game_level'),
+  gameType: varchar('game_type', { length: 32 }),
+  roomKind: varchar('room_kind', { length: 32 }),
   lastActive: timestamp('last_active').defaultNow(),
 }, (table) => [
   unique('users_pseudo_tag_unique').on(table.pseudo, table.tag),

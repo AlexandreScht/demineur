@@ -1,0 +1,48 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: deminor
+      POSTGRES_PASSWORD: deminor
+      POSTGRES_DB: deminor
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./server/drizzle/0000_sleepy_vance_astro.sql:/docker-entrypoint-initdb.d/0000_sleepy_vance_astro.sql:ro
+      - ./server/drizzle/0001_add_pseudo_tag.sql:/docker-entrypoint-initdb.d/0001_add_pseudo_tag.sql:ro
+      - ./server/drizzle/0002_add_friendships.sql:/docker-entrypoint-initdb.d/0002_add_friendships.sql:ro
+      - ./server/drizzle/0003_game_type.sql:/docker-entrypoint-initdb.d/0003_game_type.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U deminor -d deminor"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  server:
+    build:
+      context: .
+      dockerfile: server/Dockerfile
+    ports:
+      - "3005:3005"
+    environment:
+      - PORT=3005
+      - DATABASE_URL=postgres://deminor:deminor@db:5432/deminor
+      - DATABASE_SSL=false
+    depends_on:
+      db:
+        condition: service_healthy
+
+  client:
+    build:
+      context: .
+      dockerfile: client/Dockerfile
+    ports:
+      - "3000:3000"
+    environment:
+      - NEXT_PUBLIC_SOCKET_URL=http://localhost:3005
+      - PORT=3000
+      - HOSTNAME=0.0.0.0
+    depends_on:
+      - server
+
+volumes:
+  pgdata:

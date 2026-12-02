@@ -1,10 +1,34 @@
+const { createRng, randomSeed, shuffle, randInt } = require('./rng');
+const { simulateMinesweeper } = require('./minesweeperSolver');
+
+const NEIGHBORS = [[-1, -1], [-1, 0], [-1, 1], [0, -1], [0, 1], [1, -1], [1, 0], [1, 1]];
+
+function sanitizeInfiniteOptions(opts = {}) {
+  opts ??= {};
+  const heartEvery = Number(opts.heartEvery);
+  return {
+    restoreTool: opts.restoreTool === undefined ? true : Boolean(opts.restoreTool),
+    restoreHeart: Boolean(opts.restoreHeart),
+    heartEvery: Number.isNaN(heartEvery) ? 3 : Math.min(5, Math.max(3, Math.round(heartEvery))),
+  };
+}
+
+function lyingPair(trueNum, rng) {
+  const alternatives = [];
+  for (let n = Math.max(1, trueNum - 3); n <= Math.min(8, trueNum + 3); n++) {
+    if (n !== trueNum) alternatives.push(n);
+  }
+  const fakeNum = alternatives[randInt(alternatives.length, rng)];
+  return rng() < 0.5 ? [trueNum, fakeNum] : [fakeNum, trueNum];
+}
+
 class MinesweeperGame {
-  constructor(rows, cols, minesCount, mode = 'classic', hp = 3, difficulty = 'medium', customScans = 0, allowLying = false, lyingChance = 12.5) {
+  constructor(rows, cols, minesCount, mode = 'classic', hp = 3, difficulty = 'medium', customScans = 0, allowLying = false, lyingChance = 12.5, options = {}) {
     this.rows = rows;
     this.cols = cols;
     this.minesCount = minesCount;
     this.initialMinesCount = minesCount;
-    this.mode = mode; // 'classic' ou 'hardcore'
+    this.mode = mode === 'hardcore' || mode === 'infinite' ? 'infinite' : 'classic';
     this.hp = hp;
     this.initialHp = hp; // remembered so restart_game can restore the starting HP
     this.difficulty = difficulty;
@@ -19,6 +43,20 @@ class MinesweeperGame {
     else if (difficulty === 'easy') this.scansAvailable = 1;
     else if (difficulty === 'medium') this.scansAvailable = 2;
     else this.scansAvailable = 3;
+    this.initialScans = this.scansAvailable;
+    this.boardsCleared = 0;
+    this.noGuess = options && options.noGuess !== undefined ? Boolean(options.noGuess) : true;
+    this.infiniteOptions = sanitizeInfiniteOptions(options && options.infiniteOptions);
+  }
+
+  applyBoardRewards() {
+    this.boardsCleared++;
+    const { restoreTool, restoreHeart, heartEvery } = this.infiniteOptions;
+    const toolRestored = restoreTool && this.scansAvailable < this.initialScans;
+    const heartRestored = restoreHeart && this.boardsCleared % heartEvery === 0 && this.hp < this.initialHp;
+    if (toolRestored) this.scansAvailable = Math.min(this.initialScans, this.scansAvailable + 1);
+    if (heartRestored) this.hp = Math.min(this.initialHp, this.hp + 1);
+    return { toolRestored, heartRestored, scansAvailable: this.scansAvailable, hp: this.hp };
   }
 
   // Initialise une grille vide
@@ -68,115 +106,133 @@ class MinesweeperGame {
       return true;
   }
 
-  // Prépare le niveau suivant
-  initializeNextLevel(previousLastRow) {
-      if (this.difficulty === 'custom') this.scansAvailable = this.customScans;
-      else if (this.difficulty === 'easy') this.scansAvailable = 1;
-      else if (this.difficulty === 'medium') this.scansAvailable = 2;
-      // Reset Mines Count - Will be calculated based on Initial + Row 0
-      
-      // 1. Reset grid but keep size
-      this.grid = Array(this.rows).fill().map((_, y) => 
-        Array(this.cols).fill().map((_, x) => ({
-          x, y,
-          isMine: false,
-          isOpen: false,
-          flag: 0, 
-          scanned: null,
-          neighborCount: 0,
-          lyingNumbers: null
-        }))
+  initializeNextLevel(previousLastRow, { seed, noGuess, maxAttempts = 50, deadlineMs = 1500, maxRepairs = 24 } = {}) {
+    const useNoGuess = noGuess === undefined ? this.noGuess : Boolean(noGuess);
+    const usedSeed = seed ?? randomSeed();
+    const rng = createRng(usedSeed);
+    const startedAt = Date.now();
+    const deadline = startedAt + deadlineMs;
+    // Réserver une part des tentatives et du temps à la couture relâchée.
+    const seamDeadline = startedAt + deadlineMs * 0.75;
+    const seamAttempts = Math.max(1, Math.floor(maxAttempts * 0.75));
+    const targetNumbers = previousLastRow.map(cell => cell.neighborCount);
+    const mineRow0 = previousLastRow.map(cell => cell.isMine);
+    const minesInRow0 = mineRow0.filter(Boolean).length;
+    const row0Forbidden = new Set(mineRow0.map((_, x) => `${x},0`));
+    const seamForbidden = new Set(row0Forbidden);
+    for (let x = 0; x < this.cols && this.rows > 1; x++) seamForbidden.add(`${x},1`);
+
+    const buildAttempt = (attempt = 0) => {
+      const useSeam = !useNoGuess || (attempt < seamAttempts && Date.now() < seamDeadline);
+      this.initializeEmptyGrid();
+      for (const [x, cell] of this.grid[0].entries()) {
+        const previous = previousLastRow[x];
+        Object.assign(cell, {
+          isMine: previous.isMine,
+          // Révéler toute la ligne importée et effacer ses marquages, même depuis un snapshot pré-calculé.
+          isOpen: true,
+          flag: 0,
+          neighborCount: previous.neighborCount,
+          targetNumber: previous.neighborCount,
+          lyingNumbers: Array.isArray(previous.lyingNumbers) ? [...previous.lyingNumbers] : null,
+        });
+      }
+
+      let seamMines = 0;
+      const seam = useSeam && this.rows > 1 ? this.solveSeamRow(targetNumbers, mineRow0, rng, {
+        minMines: Math.max(0, this.initialMinesCount - (this.rows - 2) * this.cols),
+        maxMines: this.initialMinesCount,
+      }) : null;
+      if (seam) {
+        for (const [x, isMine] of seam.entries()) {
+          this.grid[1][x].isMine = isMine;
+          if (isMine) seamMines++;
+        }
+      }
+
+      const forbiddenSet = seam ? seamForbidden : row0Forbidden;
+      const startRow = seam ? 2 : 1;
+      const placed = this.placeMines(this.initialMinesCount - seamMines, startRow, forbiddenSet, rng);
+      this.minesCount = minesInRow0 + seamMines + placed;
+      this.calculateNumbers(previousLastRow);
+      if (this.rows > 3 || this.cols > 3) {
+        this.roughenShapes(seamForbidden, rng);
+        this.calculateNumbers(previousLastRow);
+      }
+      return { forbiddenSet, attemptDeadline: seam ? seamDeadline : deadline };
+    };
+
+    this.isGenerated = false;
+    if (!useNoGuess) {
+      buildAttempt();
+      if (this.usesLyingNumbers()) this.applyLyingNumbers(rng, { skipRow0: true });
+      this.isGenerated = true;
+      return;
+    }
+    return this.generateSolvableBoard(buildAttempt, {
+      usedSeed, rng, deadline, maxAttempts, maxRepairs, skipRow0: true,
+      importedRow: previousLastRow, allowGivenFallback: false,
+    });
+  }
+
+  solveSeamRow(targetNumbers, mineRow0, rng = Math.random, { minMines = 0, maxMines = this.cols } = {}) {
+    if (this.cols === 0) return [];
+    const required = Array.from({ length: this.cols }, (_, x) => {
+      if (mineRow0[x] || targetNumbers[x] == null) return null;
+      return targetNumbers[x] - Number(Boolean(mineRow0[x - 1])) - Number(Boolean(mineRow0[x + 1]));
+    });
+    if (required.some(n => n !== null && (n < 0 || n > 3))) return null;
+
+    // Un état encode les deux dernières cases. Son bit k indique qu'un chemin avec k mines existe.
+    const layers = [[1n, 2n, 0n, 0n]];
+    for (let x = 1; x < this.cols; x++) {
+      const nextLayer = [0n, 0n, 0n, 0n];
+      for (let state = 0; state < 4; state++) {
+        const previous = state >> 1;
+        const current = state & 1;
+        for (let next = 0; next < 2; next++) {
+          if (required[x - 1] !== null && required[x - 1] !== previous + current + next) continue;
+          nextLayer[2 * current + next] |= layers[x - 1][state] << BigInt(next);
+        }
+      }
+      layers.push(nextLayer);
+    }
+
+    const last = this.cols - 1;
+    const finalStates = [0, 1, 2, 3].filter(state =>
+      required[last] === null || required[last] === (state >> 1) + (state & 1)
+    );
+    const possibleCounts = finalStates.reduce((bits, state) => bits | layers[last][state], 0n);
+    if (possibleCounts === 0n) return null;
+
+    const counts = [];
+    for (let n = 0; n <= this.cols; n++) {
+      if ((possibleCounts >> BigInt(n)) & 1n) counts.push(n);
+    }
+    let preferred = counts.filter(n => n >= minMines && n <= maxMines);
+    if (preferred.length === 0) preferred = [counts.findLast(n => n <= maxMines) ?? counts[0]];
+    let count = preferred[randInt(preferred.length, rng)];
+    const states = finalStates.filter(state => (layers[last][state] >> BigInt(count)) & 1n);
+    let state = states[randInt(states.length, rng)];
+
+    const seam = Array(this.cols);
+    for (let x = last; x > 0; x--) {
+      const previous = state >> 1;
+      const current = state & 1;
+      seam[x] = Boolean(current);
+      count -= current;
+      const predecessors = [previous, previous + 2].filter(candidate =>
+        (required[x - 1] === null || required[x - 1] === (candidate >> 1) + previous + current) &&
+        ((layers[x - 1][candidate] >> BigInt(count)) & 1n)
       );
-
-      // 2. Import previous row as TOP row (y=0)
-      let minesInRow0 = 0;
-      for(let x = 0; x < this.cols; x++) {
-          const prevCell = previousLastRow[x];
-          this.grid[0][x].isMine = prevCell.isMine;
-          
-          if (prevCell.isMine) {
-              this.grid[0][x].isOpen = true;
-              this.grid[0][x].flag = 0; // Remove flag to show the bomb icon
-              minesInRow0++;
-          } else {
-              this.grid[0][x].isOpen = prevCell.isOpen; 
-              this.grid[0][x].flag = prevCell.flag;
-          }
-
-          this.grid[0][x].targetNumber = prevCell.neighborCount;
-          this.grid[0][x].neighborCount = prevCell.neighborCount; 
-      }
-      
-      // Update Target Count: Initial Budget + Carried Over Mines from Row 0
-      this.minesCount = this.initialMinesCount + minesInRow0;
-
-      this.isGenerated = false; 
-      
-      // 3. Generate the "Seam" (Row 1)
-      const seamForbidden = this.generateSeam();
-      
-      // 4. Generate the rest of the board (Row 1+, respecting seam constraints)
-      this.generateMines(0, 0, 1, seamForbidden); 
+      state = predecessors[randInt(predecessors.length, rng)];
+    }
+    seam[0] = Boolean(state & 1);
+    return seam;
   }
 
-  generateSeam() {
-      const constrained = new Set();
-
-      for (let x = 0; x < this.cols; x++) {
-          const cell0 = this.grid[0][x];
-          
-          if (cell0.isMine) continue;
-          if (!cell0.targetNumber) continue;
-
-          // If targetNumber > 0, we MUST constrain all Row 1 neighbors to satisfy the exact count
-          [{dx: -1, dy: 1}, {dx: 0, dy: 1}, {dx: 1, dy: 1}].forEach(({dx, dy}) => {
-              const nx = x + dx;
-              if (this.isValid(nx, dy)) {
-                  constrained.add(`${nx},${dy}`);
-              }
-          });
-
-          let currentCount = 0;
-          const neighbors = [
-              {dx: -1, dy: 0}, {dx: 1, dy: 0}, 
-              {dx: -1, dy: 1}, {dx: 0, dy: 1}, {dx: 1, dy: 1} 
-          ];
-
-          for (const {dx, dy} of neighbors) {
-              const nx = x + dx, ny = dy; 
-              if (this.isValid(nx, ny) && this.grid[ny][nx].isMine) {
-                  currentCount++;
-              }
-          }
-
-          let deficit = cell0.targetNumber - currentCount;
-          
-          if (deficit > 0) {
-              const candidates = [];
-              [{dx: -1, dy: 1}, {dx: 0, dy: 1}, {dx: 1, dy: 1}].forEach(({dx, dy}) => {
-                  const nx = x + dx;
-                  if (this.isValid(nx, dy) && !this.grid[dy][nx].isMine) {
-                      candidates.push(this.grid[dy][nx]);
-                  }
-              });
-
-              for (let i = candidates.length - 1; i > 0; i--) {
-                  const j = Math.floor(Math.random() * (i + 1));
-                  [candidates[i], candidates[j]] = [candidates[j], candidates[i]];
-              }
-
-              for (let i = 0; i < deficit && i < candidates.length; i++) {
-                  candidates[i].isMine = true;
-                  // Mine count is NOT incremented here; these mines consume the generation budget.
-              }
-          } 
-      }
-      return constrained;
-  }
-
-  // --- NOUVELLE FONCTION CLÉ ---
   // Génère une zone complexe et irrégulière qui sera garantie sans mines
-  generateOrganicSafeZone(startX, startY) {
+  generateOrganicSafeZone(startX, startY, rng = Math.random) {
       const zeroCells = new Set();
       const add = (x, y) => {
           if (this.isValid(x, y)) zeroCells.add(`${x},${y}`);
@@ -192,13 +248,13 @@ class MinesweeperGame {
       // 2. Extensions irrégulières ("Tentacules")
       // On choisit aléatoirement 2 à 3 directions pour étendre la zone
       // Cela garantit que au moins 2 côtés ne sont pas plats.
-      const directions = [[1,0], [-1,0], [0,1], [0,-1]].sort(() => Math.random() - 0.5);
-      const branches = Math.floor(Math.random() * 2) + 2; // 2 ou 3 branches
+      const directions = shuffle([[1, 0], [-1, 0], [0, 1], [0, -1]], rng);
+      const branches = randInt(2, rng) + 2; // 2 ou 3 branches
 
       for (let i = 0; i < branches; i++) {
           let [dx, dy] = directions[i];
           // Longueur aléatoire pour chaque branche (crée l'asymétrie)
-          let length = Math.floor(Math.random() * 3) + 2; 
+          const length = randInt(3, rng) + 2;
           
           let cx = startX, cy = startY;
           for (let step = 0; step < length; step++) {
@@ -206,7 +262,7 @@ class MinesweeperGame {
               add(cx, cy);
               
               // Ajout de "bruit" latéral pour faire des trous/irrégularités sur les côtés
-              if (Math.random() > 0.4) {
+              if (rng() > 0.4) {
                   // Ajoute une case perpendiculaire
                   if (this.isValid(cx + dy, cy + dx)) add(cx + dy, cy + dx);
               }
@@ -234,179 +290,242 @@ class MinesweeperGame {
       return forbiddenMines;
   }
 
-  // Génère les mines APRÈS le premier clic
-  generateMines(safeX, safeY, startRowOverride = null, extraForbidden = null) {
-    let minesPlaced = 0;
-    
-    for(let y=0; y<this.rows; y++) {
-        for(let x=0; x<this.cols; x++) {
-            if(this.grid[y][x].isMine) minesPlaced++;
-        }
-    }
-
-    let startRow = 0;
-    if (startRowOverride !== null) {
-        startRow = startRowOverride;
-    } else {
-         startRow = (this.grid[0].some(c => c.isOpen || c.isMine)) ? 1 : 0;
-    }
-
-    if (startRow >= this.rows) return;
-
-    // --- CHANGEMENT ICI ---
-    // Au lieu d'une simple formule isSafeZone, on génère un masque complexe
-    // Si startRowOverride est actif (mode infini), on utilise une protection simple (3x3)
-    // Sinon (début de partie), on utilise la forme organique complexe.
-    let forbiddenSet;
-    if (startRowOverride !== null) {
-        forbiddenSet = new Set();
-        // Seam constraints
-        if (extraForbidden) {
-             extraForbidden.forEach(k => forbiddenSet.add(k));
-        }
-        // Protect ALL of row 0 — it is the bridge carried over from the previous level.
-        // Without this, roughenShapes converts already-open row-0 cells into mines,
-        // incrementing minesCount incorrectly and causing the flag counter to be wrong.
-        for (let x = 0; x < this.cols; x++) {
-            forbiddenSet.add(`${x},0`);
-        }
-    } else {
-        forbiddenSet = this.generateOrganicSafeZone(safeX, safeY);
-    }
-
-    while (minesPlaced < this.minesCount) {
-      const x = Math.floor(Math.random() * this.cols);
-      const y = Math.floor(Math.random() * (this.rows - startRow)) + startRow; 
-      
-      // ... logic continues ...
-      const key = `${x},${y}`;
-
-      // Vérifie si la case est interdite (dans notre forme complexe)
-      if (!this.grid[y][x].isMine && !forbiddenSet.has(key)) {
-        this.grid[y][x].isMine = true;
-        minesPlaced++;
+  placeMines(count, startRow, forbiddenSet, rng) {
+    const candidates = [];
+    for (let y = startRow; y < this.rows; y++) {
+      for (const cell of this.grid[y]) {
+        if (!cell.isMine && !forbiddenSet.has(`${cell.x},${y}`)) candidates.push(cell);
       }
     }
-    
-    this.calculateNumbers();
+    shuffle(candidates, rng);
+    const placed = Math.max(0, Math.min(Math.ceil(count) || 0, candidates.length));
+    for (let i = 0; i < placed; i++) candidates[i].isMine = true;
+    return placed;
+  }
 
-    // On passe forbiddenSet à roughenShapes pour qu'il ne détruise pas notre zone safe
-    this.roughenShapes(forbiddenSet);
-
-    this.calculateNumbers();
-    
-    if (this.difficulty === 'hardcore' || (this.difficulty === 'custom' && this.allowLying)) {
-        this.applyLyingNumbers();
+  generateMines(safeX, safeY, startRowOverride = null, extraForbidden = null, rng = Math.random) {
+    const alreadyPlaced = this.grid.flat().filter(cell => cell.isMine).length;
+    const startRow = startRowOverride ?? (this.grid[0].some(cell => cell.isOpen || cell.isMine) ? 1 : 0);
+    const forbiddenSet = startRowOverride === null
+      ? this.generateOrganicSafeZone(safeX, safeY, rng)
+      : new Set(extraForbidden);
+    for (let y = 0; y < startRow && y < this.rows; y++) {
+      for (const cell of this.grid[y]) forbiddenSet.add(`${cell.x},${y}`);
     }
-    
+
+    this.minesCount = alreadyPlaced + this.placeMines(this.minesCount - alreadyPlaced, startRow, forbiddenSet, rng);
+    this.calculateNumbers();
+    this.roughenShapes(forbiddenSet, rng);
+    this.calculateNumbers();
+
+    if (this.usesLyingNumbers()) this.applyLyingNumbers(rng, { skipRow0: startRow > 0 });
     this.isGenerated = true;
   }
 
-  // Second pass: Roughen shapes, but RESPECT the guaranteed safe zone
-  roughenShapes(forbiddenSet) {
-      let probability = 0.3; 
-      let edgeProbability = 0.3; 
-      
-      if (this.difficulty === 'easy') {
-          probability = 0.2; 
-          edgeProbability = 0.2; 
-      }
+  generateNoGuess(safeX, safeY, { seed, maxAttempts = 40, deadlineMs = 3000, maxRepairs = 12 } = {}) {
+    const usedSeed = seed ?? randomSeed();
+    const rng = createRng(usedSeed);
+    const deadline = Date.now() + deadlineMs;
+    const buildAttempt = () => {
+      this.initializeEmptyGrid();
+      const forbiddenSet = this.generateOrganicSafeZone(safeX, safeY, rng);
+      this.minesCount = this.placeMines(this.initialMinesCount, 0, forbiddenSet, rng);
+      this.calculateNumbers();
+      this.roughenShapes(forbiddenSet, rng);
+      this.calculateNumbers();
+      return { forbiddenSet };
+    };
 
-      for (let y = 0; y < this.rows; y++) {
-          for (let x = 0; x < this.cols; x++) {
-              const cell = this.grid[y][x];
-              const key = `${x},${y}`;
-              
-              // NE PAS TOUCHER SI C'EST DANS LA ZONE DE DÉPART (forbiddenSet)
-              if (forbiddenSet.has(key)) continue;
-
-              if (!cell.isMine && cell.neighborCount === 0) {
-                  
-                  let isEdge = false;
-                  const directions = [[-1,-1], [-1,0], [-1,1], [0,-1], [0,1], [1,-1], [1,0], [1,1]];
-                  for (const [dx, dy] of directions) {
-                      const nx = x + dx, ny = y + dy;
-                      if (this.isValid(nx, ny)) {
-                          const neighbor = this.grid[ny][nx];
-                          if (!neighbor.isMine && neighbor.neighborCount > 0) {
-                              isEdge = true;
-                              break;
-                          }
-                      }
-                  }
-
-                  const p = isEdge ? edgeProbability : probability;
-
-                  if (Math.random() < p) {
-                      cell.isMine = true;
-                      this.minesCount++;
-                  }
-              }
-          }
-      }
+    return this.generateSolvableBoard(buildAttempt, {
+      usedSeed, rng, deadline, maxAttempts, maxRepairs, initialOpen: [{ x: safeX, y: safeY }],
+    });
   }
 
-  // Calcul des chiffres voisins
-  calculateNumbers() {
-    const directions = [[-1,-1], [-1,0], [-1,1], [0,-1], [0,1], [1,-1], [1,0], [1,1]];
-    
-    for (let y = 0; y < this.rows; y++) {
-      for (let x = 0; x < this.cols; x++) {
-        if (this.grid[y][x].isMine) continue;
+  generateSolvableBoard(buildAttempt, {
+    usedSeed, rng, deadline, maxAttempts, maxRepairs, initialOpen = [], skipRow0 = false, importedRow,
+    allowGivenFallback = true,
+  }) {
+    let bestSnapshot;
+    let bestStuckCount = Infinity;
+    let attempted = false;
+    const simulate = (limit = deadline) => simulateMinesweeper(this.grid, {
+      initialOpen, totalMines: this.minesCount, deadline: limit,
+    });
 
-        let count = 0;
-        directions.forEach(([dx, dy]) => {
-          const nx = x + dx, ny = y + dy;
-          if (this.isValid(nx, ny) && this.grid[ny][nx].isMine) {
-            count++;
-          }
-        });
-        this.grid[y][x].neighborCount = count;
+    for (let attempt = 0; attempt < maxAttempts && Date.now() < deadline; attempt++) {
+      const { forbiddenSet, attemptDeadline = deadline } = buildAttempt(attempt);
+      attempted = true;
+      for (let repair = 0; repair <= maxRepairs && Date.now() < attemptDeadline; repair++) {
+        const sim = simulate(attemptDeadline);
+        if (sim.solved) {
+          if (this.usesLyingNumbers()) this.applyLyingNumbersVerified(rng, initialOpen, { deadline, skipRow0 });
+          this.isGenerated = true;
+          return { solved: true, fallback: false, givenCells: [], seed: usedSeed };
+        }
+        if (sim.ok && sim.stuckCount < bestStuckCount) {
+          bestStuckCount = sim.stuckCount;
+          bestSnapshot = {
+            grid: this.grid.map(row => row.map(cell => ({ ...cell }))),
+            minesCount: this.minesCount,
+          };
+        }
+        if (!sim.ok || sim.budgetExceeded || repair === maxRepairs || !this.repairBoard(sim, forbiddenSet, rng)) break;
+        this.calculateNumbers(importedRow);
+      }
+    }
+
+    if (bestSnapshot) {
+      this.grid = bestSnapshot.grid;
+      this.minesCount = bestSnapshot.minesCount;
+      this.calculateNumbers(importedRow);
+    } else if (!attempted) {
+      buildAttempt();
+    }
+
+    if (!allowGivenFallback) {
+      this.isGenerated = true;
+      return { solved: false, fallback: true, givenCells: [], seed: usedSeed };
+    }
+
+    const givenCells = [];
+    const safeCells = this.grid.flat().filter(cell => !cell.isMine && (!skipRow0 || cell.y > 0));
+    let sim = simulate();
+    for (let given = 0; !sim.solved && given < safeCells.length; given++) {
+      const unopened = safeCells.filter(cell => !sim.opened[cell.y * this.cols + cell.x]);
+      if (unopened.length === 0) break;
+      const frontier = unopened.filter(cell => this.touchesOpenedCell(cell, sim.opened));
+      const numberedFrontier = frontier.filter(cell => cell.neighborCount > 0);
+      const candidates = numberedFrontier.length ? numberedFrontier : (frontier.length ? frontier : unopened);
+      const cell = candidates[randInt(candidates.length, rng)];
+      cell.given = true;
+      cell.isOpen = true;
+      givenCells.push({ x: cell.x, y: cell.y });
+      sim = simulate();
+    }
+
+    if (sim.solved && this.usesLyingNumbers()) {
+      this.applyLyingNumbersVerified(rng, [...initialOpen, ...givenCells], { deadline: Date.now() + 500, skipRow0 });
+    }
+    this.isGenerated = true;
+    return { solved: sim.solved, fallback: true, givenCells, seed: usedSeed };
+  }
+
+  touchesOpenedCell(cell, opened) {
+    return NEIGHBORS.some(([dx, dy]) => {
+      const x = cell.x + dx;
+      const y = cell.y + dy;
+      return this.isValid(x, y) && opened[y * this.cols + x];
+    });
+  }
+
+  repairBoard(sim, forbiddenSet, rng) {
+    const boundaryMines = [];
+    const interiorSafe = [];
+    for (const [index, cell] of this.grid.flat().entries()) {
+      if (sim.opened[index] || forbiddenSet.has(`${cell.x},${cell.y}`)) continue;
+      const touchesOpened = this.touchesOpenedCell(cell, sim.opened);
+      if (cell.isMine && sim.states[index] === -1 && touchesOpened) boundaryMines.push(cell);
+      if (!cell.isMine && !touchesOpened) interiorSafe.push(cell);
+    }
+    if (boundaryMines.length === 0 || interiorSafe.length === 0) return false;
+
+    const mine = boundaryMines[randInt(boundaryMines.length, rng)];
+    const safe = interiorSafe[randInt(interiorSafe.length, rng)];
+    mine.isMine = false;
+    safe.isMine = true;
+    safe.neighborCount = 0;
+    return true;
+  }
+
+  roughenShapes(forbiddenSet, rng = Math.random) {
+    const probability = this.difficulty === 'easy' ? 0.2 : 0.3;
+    for (const row of this.grid) {
+      for (const cell of row) {
+        if (cell.isMine || cell.neighborCount !== 0 || forbiddenSet.has(`${cell.x},${cell.y}`)) continue;
+        if (rng() < probability) {
+          cell.isMine = true;
+          this.minesCount++;
+        }
       }
     }
   }
 
-  // Logique "Hardcore Difficulty": Lying Numbers
-  // Logique "Hardcore Difficulty": Lying Numbers
-  applyLyingNumbers() {
-      const probability = this.difficulty === 'hardcore' ? 0.125 : (this.lyingChance / 100);
+  calculateNumbers(importedRow) {
+    for (const row of this.grid) {
+      for (const cell of row) {
+        if (cell.isMine) continue;
 
-      for (let y = 0; y < this.rows; y++) {
-          for (let x = 0; x < this.cols; x++) {
-              const cell = this.grid[y][x];
-              
-              if (!cell.isMine && cell.neighborCount > 0 && Math.random() < probability) {
-                  const trueNum = cell.neighborCount;
-                  let fakeNum;
-                  
-                  do {
-                    const offset = (Math.floor(Math.random() * 3) + 1) * (Math.random() < 0.5 ? 1 : -1);
-                    fakeNum = trueNum + offset;
-                  } while (fakeNum < 1 || fakeNum > 8 || fakeNum === trueNum);
-
-                  cell.lyingNumbers = Math.random() < 0.5 ? [trueNum, fakeNum] : [fakeNum, trueNum];
-              }
-          }
+        let count = 0;
+        for (const [dx, dy] of NEIGHBORS) {
+          const x = cell.x + dx;
+          const y = cell.y + dy;
+          if (this.isValid(x, y) && this.grid[y][x].isMine) count++;
+        }
+        cell.neighborCount = count;
+        if (cell.y === 0 && importedRow) {
+          // Une couture relâchée peut rendre la paire importée incohérente.
+          const { neighborCount: previousCount, lyingNumbers: pair } = importedRow[cell.x];
+          cell.lyingNumbers = Array.isArray(pair) && (count === previousCount || pair.includes(count)) ? [...pair] : null;
+        }
       }
+    }
+  }
+
+  usesLyingNumbers() {
+    return this.difficulty === 'hardcore' || (this.difficulty === 'custom' && this.allowLying);
+  }
+
+  applyLyingNumbers(rng = Math.random, { skipRow0 = false } = {}) {
+    const probability = this.difficulty === 'hardcore' ? 0.125 : this.lyingChance / 100;
+    for (const cell of this.grid.slice(skipRow0 ? 1 : 0).flat()) {
+      if (!cell.isMine && cell.neighborCount > 0 && rng() < probability) {
+        cell.lyingNumbers = lyingPair(cell.neighborCount, rng);
+      }
+    }
+  }
+
+  applyLyingNumbersVerified(rng, initialOpen, { deadline = null, maxChecks = 30, skipRow0 = false } = {}) {
+    const probability = this.difficulty === 'hardcore' ? 0.125 : this.lyingChance / 100;
+    const candidates = this.grid.slice(skipRow0 ? 1 : 0).flat().filter(cell => !cell.isMine && cell.neighborCount > 0);
+    shuffle(candidates, rng);
+    const target = Math.round(candidates.length * probability);
+    let placed = 0;
+    let checks = 0;
+
+    for (const cell of candidates) {
+      if (placed >= target || checks >= maxChecks || (deadline && Date.now() >= deadline)) break;
+      cell.lyingNumbers = lyingPair(cell.neighborCount, rng);
+      checks++;
+      const sim = simulateMinesweeper(this.grid, { initialOpen, totalMines: this.minesCount, deadline });
+      if (sim.solved) placed++;
+      else cell.lyingNumbers = null;
+    }
+    return candidates.length ? placed / candidates.length : 0;
   }
 
   processClick(x, y) {
-      if (!this.isValid(x, y)) return { hitMine: false, changes: [] };
-      const cell = this.grid[y][x];
-      
-      if (cell.isOpen || cell.flag === 1) return { hitMine: false, changes: [] }; 
+    if (!this.isValid(x, y)) return { hitMine: false, changes: [] };
+    const cell = this.grid[y][x];
+    if (cell.isOpen || cell.flag === 1) return { hitMine: false, changes: [] };
 
-      if (!this.isGenerated) {
-          this.generateMines(x, y);
+    const changes = [];
+    if (!this.isGenerated) {
+      if (this.noGuess) {
+        const markedCells = this.grid.flat().filter(cell => cell.flag || cell.scanned);
+        const { givenCells } = this.generateNoGuess(x, y);
+        for (const { x, y, flag, scanned } of markedCells) {
+          const generatedCell = this.grid[y][x];
+          if (!generatedCell.isOpen) Object.assign(generatedCell, { flag, scanned });
+        }
+        for (const given of givenCells) changes.push(this.grid[given.y][given.x]);
+      } else {
+        this.generateMines(x, y);
       }
+    }
 
-      if (cell.isMine) {
-          return { hitMine: true, changes: [] };
-      }
-
-      const changes = [];
-      this.revealRecursive(x, y, changes);
-      return { hitMine: false, changes };
+    if (this.grid[y][x].isMine) return { hitMine: true, changes: [] };
+    this.revealRecursive(x, y, changes);
+    return { hitMine: false, changes };
   }
 
   revealRecursive(x, y, changes) {
@@ -419,8 +538,7 @@ class MinesweeperGame {
       changes.push(cell);
 
       if (cell.neighborCount === 0 && !cell.isMine) {
-          const directions = [[-1,-1], [-1,0], [-1,1], [0,-1], [0,1], [1,-1], [1,0], [1,1]];
-          for (const [dx, dy] of directions) {
+          for (const [dx, dy] of NEIGHBORS) {
               this.revealRecursive(x + dx, y + dy, changes);
           }
       }
