@@ -15,7 +15,10 @@ import HexMiniMap from "@/components/HexMiniMap";
 import SocialDrawer from "@/components/SocialDrawer";
 import NotificationStack, { type NotificationStackProps } from "@/components/NotificationStack";
 import { useSessionStore } from "@/store/session";
-import { hasValidHexGrid, normalizeHexView, resolveHexLineSegments } from "@/utils/hexView";
+import { hasValidHexGrid, hexMark, normalizeHexView, resolveHexLineSegments } from "@/utils/hexView";
+import { closedCellGesture, parseCellKey, type CellGesture, type CellMark } from "@/utils/gestures";
+import { useCellGestures } from "@/utils/useCellGestures";
+import CellMarkMenu from "@/components/CellMarkMenu";
 import type {
   Account, GridData, HexBoardView, HexCellView, HexLineSegment, HexOrientation, HexSettings,
   OpponentSummary, VersusBoardState, VersusHexState, VersusMatchEnd, VersusMatchStart,
@@ -195,36 +198,52 @@ interface VersusHexBoardProps {
   /** Synchronized start (Full): only this cell is clickable, and only until `lockReady`. */
   lockToCell?: { col: number; row: number } | null;
   lockReady?: boolean;
+  /** Changes with the board (next board of the match). */
+  resetKey: number;
 }
 
 function VersusHexBoard({
   view, settings, roomId, disabled, mobileFlagMode, isMobile, isExploding, hintKey, startCell, scrollRef,
-  lockToCell = null, lockReady = false,
+  lockToCell = null, lockReady = false, resetKey,
 }: VersusHexBoardProps) {
-  const lpRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const didLP = useRef(false);
-  const tMoved = useRef(false);
-
-  useLayoutEffect(() => () => {
-    if (lpRef.current) clearTimeout(lpRef.current);
-  }, [disabled]);
-
   const { orient, grid, gameState, minesPlaced } = view;
   const showConsecutive = settings?.showConsecutive ?? true;
 
   const reveal = (col: number, row: number) => {
     const cell = grid[col]?.[row];
     if (!cell || disabled) return;
-    if (gameState === "won" || gameState === "lost" || !cell.active || cell.revealed || cell.flagged) return;
+    if (gameState === "won" || gameState === "lost" || !cell.active || cell.revealed || cell.flagged || cell.questioned) return;
     socket.emit("versus:hex_reveal", { roomId, col, row });
   };
 
-  const flag = (col: number, row: number) => {
+  const flag = (col: number, row: number, mark?: CellMark) => {
     const cell = grid[col]?.[row];
     if (!cell || disabled) return;
     if (gameState === "idle" || gameState === "won" || gameState === "lost" || !cell.active || cell.revealed) return;
-    socket.emit("versus:hex_flag", { roomId, col, row });
+    socket.emit("versus:hex_flag", { roomId, col, row, mark });
   };
+
+  // Touch and pen gestures (the mouse keeps the click / contextmenu handlers of the cells).
+  const gestureFor = (key: string): CellGesture | null => {
+    const [col, row] = parseCellKey(key);
+    const cell = grid[col]?.[row];
+    if (!cell || !cell.active) return null;
+    const leftClick = () => reveal(col, row);
+    if (lockToCell != null) {
+      // Locked start: only the yellow cell reveals, whatever the flag mode.
+      const isTarget = lockToCell.col === col && lockToCell.row === row;
+      return isTarget && !lockReady ? { tap: leftClick } : null;
+    }
+    if (cell.revealed) return { tap: leftClick };
+    const rightClick = () => flag(col, row);
+    // Nothing can be marked before the first reveal: a tap acts at once.
+    if (gameState === "idle") return { tap: mobileFlagMode ? rightClick : leftClick };
+    return closedCellGesture({
+      leftClick, rightClick, flagMode: mobileFlagMode,
+      mark: { current: hexMark(cell), set: mark => flag(col, row, mark) },
+    });
+  };
+  const gestures = useCellGestures({ cell: gestureFor, disabled, resetKey });
 
   // === Layout ===
   const layoutCols = view.cols;
@@ -248,8 +267,7 @@ function VersusHexBoard({
   const colSegments = orient === "flat" ? lineSegments : null;
   const rowSegments = orient === "pointy" ? lineSegments : null;
 
-  const hasAnyRevealed = grid.some(column => column.some(c => c?.revealed));
-  const startKey = startCell && !hasAnyRevealed ? `${startCell.col},${startCell.row}` : null;
+  const startKey = startCell ? `${startCell.col},${startCell.row}` : null;
 
   const hintText = (key: string, seg: HexLineSegment, hx: number, hy: number) => {
     const display = minesPlaced ? formatLineHint(seg.mineCount, seg.consecutive, showConsecutive) : "·";
@@ -295,7 +313,7 @@ function VersusHexBoard({
       >
         <div
           ref={scrollRef}
-          className="board-scroll relative overflow-auto rounded-xl md:rounded-2xl border border-white/[0.08] shadow-[0_20px_60px_-15px_rgba(0,0,0,0.7)] w-full max-h-[calc(100vh-260px)] md:max-h-[calc(100vh-240px)]"
+          className="game-board board-scroll relative overflow-auto rounded-xl md:rounded-2xl border border-white/[0.08] shadow-[0_20px_60px_-15px_rgba(0,0,0,0.7)] w-full max-h-[calc(100vh-260px)] md:max-h-[calc(100vh-240px)]"
           style={{ touchAction: "pan-x pan-y" }}
         >
           {/* Animated gradient background — drifts top-left → bottom-right */}
@@ -303,7 +321,7 @@ function VersusHexBoard({
             className="hex-board-bg absolute inset-0 pointer-events-none"
             style={{ borderRadius: "inherit", minWidth: isMobile ? svgW + 4 : undefined, minHeight: isMobile ? svgH + 4 : undefined }}
           />
-          <div className="relative p-0.5 md:p-1.5">
+          <div {...gestures.boardProps} className="relative p-0.5 md:p-1.5">
             <svg
               viewBox={`0 0 ${svgW} ${svgH}`}
               preserveAspectRatio="xMidYMid meet"
@@ -318,10 +336,6 @@ function VersusHexBoard({
                 </filter>
                 <filter id="vhex-glow-amber" x="-60%" y="-60%" width="220%" height="220%">
                   <feGaussianBlur stdDeviation="3" result="blur" />
-                  <feMerge><feMergeNode in="blur" /><feMergeNode in="SourceGraphic" /></feMerge>
-                </filter>
-                <filter id="vhex-glow-emerald" x="-60%" y="-60%" width="220%" height="220%">
-                  <feGaussianBlur stdDeviation="4" result="blur" />
                   <feMerge><feMergeNode in="blur" /><feMergeNode in="SourceGraphic" /></feMerge>
                 </filter>
               </defs>
@@ -363,11 +377,11 @@ function VersusHexBoard({
                   const pts = hexPolygon(orient, cx, cy, HEX_SIZE - 3);
                   const key = `${col},${row}`;
                   const isHinted = hintKey === key;
-                  // Synchronized start: lockOut = dimmed/inert, lockTargetReady = "Prêt ✓", else target = yellow cell.
+                  // Synchronized start: lockOut = dimmed/inert, lockTargetReady = "Prêt ✓". The start cell stays yellow.
                   const isLockTarget = lockToCell != null && lockToCell.col === col && lockToCell.row === row;
                   const lockOut = lockToCell != null && !isLockTarget;
                   const lockTargetReady = isLockTarget && lockReady;
-                  const isStart = (startKey === key || isLockTarget) && !cell.revealed && !lockTargetReady;
+                  const isStart = startKey === key;
                   const isBlast = isExploding && cell.revealed && !!cell.isMine;
                   const isWon = gameState === "won";
                   const numToDisplay = (cell.isDistant ? cell.distantMines : cell.adjacentMines) ?? 0;
@@ -402,23 +416,17 @@ function VersusHexBoard({
                     stroke = "#fcd34d";
                     sw = 3;
                   }
-                  if (lockTargetReady) {
-                    fill = "rgba(52,211,153,0.28)";
-                    stroke = "#6ee7b7";
-                    sw = 3;
-                  }
-
                   return (
                     <g
                       key={key}
                       opacity={lockOut ? 0.45 : undefined}
                       filter={
                         isBlast ? "url(#vhex-glow-red)"
-                          : lockTargetReady ? "url(#vhex-glow-emerald)"
-                            : isHinted || isStart ? "url(#vhex-glow-amber)" : undefined
+                          : isHinted || isStart ? "url(#vhex-glow-amber)" : undefined
                       }
                     >
                       <polygon
+                        data-cell={key}
                         points={pts}
                         fill={fill}
                         stroke={stroke}
@@ -427,7 +435,7 @@ function VersusHexBoard({
                           cursor: lockOut ? "not-allowed" : cell.revealed || lockTargetReady ? "default" : "pointer",
                           transition: "fill 0.12s, stroke 0.12s",
                         }}
-                        className={!cell.revealed && !cell.flagged && !lockOut && !lockTargetReady ? "hover:brightness-[1.5]" : ""}
+                        className={!cell.revealed && !cell.flagged && !cell.questioned && !lockOut && !lockTargetReady ? "hover:brightness-[1.5]" : ""}
                         onClick={() => {
                           if (lockOut || lockTargetReady) return;
                           reveal(col, row);
@@ -437,40 +445,15 @@ function VersusHexBoard({
                           if (lockToCell != null) return;
                           flag(col, row);
                         }}
-                        onTouchStart={() => {
-                          didLP.current = false;
-                          tMoved.current = false;
-                          if (lockToCell != null) return;
-                          lpRef.current = setTimeout(() => {
-                            didLP.current = true;
-                            flag(col, row);
-                            navigator.vibrate?.(28);
-                          }, 420);
-                        }}
-                        onTouchMove={() => {
-                          tMoved.current = true;
-                          if (lpRef.current) clearTimeout(lpRef.current);
-                        }}
-                        onTouchEnd={e => {
-                          e.preventDefault();
-                          if (lpRef.current) clearTimeout(lpRef.current);
-                          if (!didLP.current && !tMoved.current) {
-                            if (lockToCell != null) {
-                              // Locked start: only the yellow cell reveals, whatever the flag mode.
-                              if (isLockTarget && !lockReady) reveal(col, row);
-                            } else if (mobileFlagMode) flag(col, row);
-                            else reveal(col, row);
-                          }
-                        }}
                       />
 
-                      {/* Start cell (Full style): glowing dot */}
-                      {isStart && (
+                      {/* Start cell (Full style): glowing dot, pulsing until clicked */}
+                      {isStart && !lockTargetReady && (!cell.revealed || (numToDisplay === 0 && !cell.isGiven)) && (
                         <circle
                           cx={cx} cy={cy}
                           r={5}
                           fill="#fcd34d"
-                          className="animate-pulse"
+                          className={cell.revealed ? undefined : "animate-pulse"}
                           style={{ pointerEvents: "none" }}
                         />
                       )}
@@ -481,7 +464,7 @@ function VersusHexBoard({
                           x={cx} y={cy}
                           textAnchor="middle" dominantBaseline="central"
                           fontSize={22} fontWeight="800"
-                          fill="#a7f3d0"
+                          fill="#fde68a"
                           style={{ pointerEvents: "none", userSelect: "none" }}
                         >
                           ✓
@@ -554,6 +537,19 @@ function VersusHexBoard({
                           🚩
                         </text>
                       )}
+
+                      {/* Question mark */}
+                      {!cell.revealed && cell.questioned && (
+                        <text
+                          x={cx} y={cy}
+                          textAnchor="middle" dominantBaseline="central"
+                          fontSize={22} fontWeight="800" fontFamily="monospace"
+                          fill="#c4b5fd"
+                          style={{ pointerEvents: "none", userSelect: "none" }}
+                        >
+                          ?
+                        </text>
+                      )}
                     </g>
                   );
                 })
@@ -562,6 +558,7 @@ function VersusHexBoard({
           </div>
         </div>
       </div>
+      {gestures.menu && <CellMarkMenu {...gestures.menu} />}
     </>
   );
 }
@@ -948,11 +945,15 @@ export default function VersusGame({
   }
   const canInteract = !matchEnd && !isTransitioning && myAlive;
 
-  // Grid's long-press callbacks may run after the board has been locked.
+  // Grid's deferred tap callbacks may run after the board has been locked.
   useLayoutEffect(() => {
     canInteractRef.current = canInteract;
     return () => { canInteractRef.current = false; };
   }, [canInteract]);
+
+  // The server only sends a start cell for the first board of a Full match; it stays marked.
+  const msStartMarker = boardIndex === 0 && isMs ? msState.startCell ?? null : null;
+  const hexStartMarker = boardIndex === 0 && !isMs ? hexState.startCell ?? null : null;
 
   // === Start-cell hints (Full style) ===
   const msStartCell = boardIndex === 0 && isMs && style === "full" && canInteract && msState.startCell
@@ -1225,12 +1226,14 @@ export default function VersusGame({
                     onScan={() => setIsScanning(false)}
                     myRole={match.myRole}
                     mobileFlagMode={mobileFlagMode}
+                    disabled={!canInteract}
+                    resetKey={boardIndex}
                     disableCursors={true}
-                    highlightCell={cellSyncActive ? (msState.startCell ?? null) : msStartCell}
+                    highlightCell={msStartMarker}
                     lockToCell={cellSyncActive ? (msState.startCell ?? null) : null}
                     lockReady={cellSyncActive ? startSync.myReady : false}
                     onCellClick={(x, y) => { if (canInteractRef.current) socket.emit("versus:ms_click", { roomId: match.roomId, x, y }); }}
-                    onCellFlag={(x, y) => { if (canInteractRef.current) socket.emit("versus:ms_flag", { roomId: match.roomId, x, y }); }}
+                    onCellFlag={(x, y, mark) => { if (canInteractRef.current) socket.emit("versus:ms_flag", { roomId: match.roomId, x, y, mark }); }}
                     onCellScan={(x, y) => { if (canInteractRef.current) socket.emit("versus:ms_scan", { roomId: match.roomId, x, y }); }}
                   />
                 </motion.div>
@@ -1247,10 +1250,11 @@ export default function VersusGame({
             isMobile={isMobile}
             isExploding={isExploding}
             hintKey={hintKey}
-            startCell={hexStartCell}
+            startCell={hexStartMarker}
             scrollRef={hexBoardRef}
             lockToCell={cellSyncActive ? (hexState.startCell ?? null) : null}
             lockReady={cellSyncActive ? startSync.myReady : false}
+            resetKey={boardIndex}
           />
         ) : (
           <div className="glass px-4 py-3 rounded-2xl text-sm text-slate-400">Chargement du plateau…</div>
@@ -1258,8 +1262,8 @@ export default function VersusGame({
 
         {/* Global minimap — auto-hides when the board fits the screen */}
         {minimapVisible && (isMs
-          ? <MiniMap grid={msGrid} scrollRef={boardRef} cellPitchPx={32} />
-          : hexView && <HexMiniMap grid={hexView.grid} scrollRef={hexBoardRef} orient={hexView.orient} theme="coral" />
+          ? <MiniMap grid={msGrid} scrollRef={boardRef} cellPitchPx={32} startCell={msStartMarker} />
+          : hexView && <HexMiniMap grid={hexView.grid} scrollRef={hexBoardRef} orient={hexView.orient} theme="coral" startCell={hexStartMarker} />
         )}
 
         {/* End-of-match modal */}
@@ -1303,7 +1307,7 @@ export default function VersusGame({
             <button
               onClick={() => setMobileFlagMode(m => !m)}
               aria-pressed={mobileFlagMode}
-              title={mobileFlagMode ? "Tap = drapeau" : "Tap = révéler"}
+              title={mobileFlagMode ? "Tap = drapeau" : "Tap = révéler · double tap = drapeau · appui long = menu"}
               className={`w-14 h-14 rounded-2xl glass-strong flex items-center justify-center active:scale-95 transition-all border ${
                 mobileFlagMode
                   ? "border-rose-300/40 shadow-[0_0_20px_-4px_rgba(251,113,133,0.55)]"
@@ -1322,8 +1326,8 @@ export default function VersusGame({
           <>
             <button
               onClick={() => setSocialOpen(true)}
-              className="fixed left-4 z-30 w-10 h-10 md:w-12 md:h-12 rounded-xl md:rounded-2xl glass-strong flex items-center justify-center hover:bg-white/[0.08] active:scale-95 transition-all shadow-[0_8px_28px_-8px_rgba(0,0,0,0.6)] border border-white/10"
-              style={{ bottom: minimapVisible ? "calc(1rem + 8.5rem)" : "1rem" }}
+              // Phones: always in the corner. Desktop: above the bottom-left minimap.
+              className={`fixed left-4 bottom-4 ${minimapVisible ? "md:bottom-[calc(1rem+8.5rem)]" : ""} z-30 w-10 h-10 md:w-12 md:h-12 rounded-xl md:rounded-2xl glass-strong flex items-center justify-center hover:bg-white/[0.08] active:scale-95 transition-all shadow-[0_8px_28px_-8px_rgba(0,0,0,0.6)] border border-white/10`}
               title="Social"
             >
               <Users className="w-5 h-5 text-cyan-accent" />

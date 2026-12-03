@@ -1,3 +1,4 @@
+import type { CellMark } from './gestures';
 import type { HexBoardView, HexCellView, HexLineSegment } from './types';
 
 const STATES = ['idle', 'playing', 'won', 'lost'] as const;
@@ -34,6 +35,8 @@ export function normalizeHexView(raw: unknown): HexBoardView {
     OPTIONAL_FIELDS.forEach(copyOptionalField);
     return view;
 }
+
+export const hexMark = (cell: HexCellView): CellMark => (cell.flagged ? 1 : cell.questioned ? 2 : 0);
 
 export function hasValidHexGrid(view: HexBoardView | null | undefined): boolean {
     return !!view && Array.isArray(view.grid) && view.grid.length > 0;

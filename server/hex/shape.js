@@ -112,7 +112,7 @@ function buildEmptyGrid(cols, rows, shape) {
   return Array.from({ length: cols }, (_, col) =>
     Array.from({ length: rows }, (_, row) => ({
       col, row,
-      isMine: false, revealed: false, flagged: false, autoFlagged: false, adjacentMines: 0,
+      isMine: false, revealed: false, flagged: false, questioned: false, autoFlagged: false, adjacentMines: 0,
       adjacentConsecutive: true,
       active: shape[col][row],
       isGiven: false, isDistant: false, distantMines: 0,
@@ -195,7 +195,7 @@ function flood(orient, g, col, row, cols, rows) {
     if (seen.has(k)) continue;
     seen.add(k);
     const cell = next[c][r];
-    if (!cell.active || cell.revealed || cell.flagged || cell.isMine) continue;
+    if (!cell.active || cell.revealed || cell.flagged || cell.questioned || cell.isMine) continue;
     cell.revealed = true;
     // Distant cells don't flood (their visible number means something different,
     // and the standard "0 = expand" rule doesn't apply to them).

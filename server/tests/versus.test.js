@@ -1260,3 +1260,43 @@ test('une demande de revanche est annulée si le joueur se déconnecte ou quitte
   assert.equal(match.status, 'finished');
   for (const player of [p1, p2]) assert.equal(player.disconnectTimer, null);
 });
+
+for (const gameType of ['minesweeper', 'hexcells']) {
+  test(`${gameType} versus pose la marque explicite validée sans toucher à l’adversaire ni à la progression`, async () => {
+    const sockets = setupSockets();
+    const { roomId, match, p1, p2 } = await startSocketMatch(sockets, { gameType });
+    unlockSocketStart(sockets, match);
+    const isHex = gameType === 'hexcells';
+    const target = firstCell(p1, cell => (isHex ? cell.active && !cell.revealed : !cell.isOpen));
+    const at = isHex ? { col: target.col, row: target.row } : { x: target.x, y: target.y };
+    const current = player => (isHex ? player.game.grid[at.col][at.row] : player.game.grid[at.y][at.x]);
+    const markOf = cell => (isHex ? (cell.flagged ? 1 : cell.questioned ? 2 : 0) : cell.flag);
+    const flag = mark => sockets.host.receive(isHex ? 'hex_flag' : 'ms_flag', { roomId, ...at, mark });
+    const progress = match.getProgressPct(p1);
+
+    for (const mark of [2, 2, 1, 0, 2]) {
+      flag(mark);
+      assert.equal(markOf(current(p1)), mark);
+    }
+    sockets.emissions.length = 0;
+    for (const mark of [3, -1, '1', null]) flag(mark);
+    assert.equal(markOf(current(p1)), 2);
+    assert.deepEqual(sockets.events('state_update'), []);
+    assert.deepEqual(match[isHex ? 'hexFlag' : 'msFlag'](p1.accountKey, ...Object.values(at), 9),
+      { ok: false, ignored: true });
+
+    assert.equal(markOf(current(p2)), 0);
+    assert.equal(match.getProgressPct(p1), progress);
+
+    // Sans valeur : le cycle vide, drapeau, « ? ».
+    for (const mark of [0, 1, 2]) {
+      flag(undefined);
+      assert.equal(markOf(current(p1)), mark);
+    }
+
+    if (isHex) {
+      assert.deepEqual(match.hexReveal(p1.accountKey, at.col, at.row), { ok: false, ignored: true });
+      assert.equal(match.getPlayerState(p1.accountKey).view.grid[at.col][at.row].questioned, true);
+    }
+  });
+}

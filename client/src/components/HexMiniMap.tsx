@@ -11,6 +11,8 @@ interface HexMiniMapProps {
   orient: HexOrientation;
   /** Theme tint for the viewport frame (default mint). */
   theme?: ThemeKey;
+  /** Versus start cell, painted yellow whatever its state. */
+  startCell?: { col: number; row: number } | null;
 }
 
 interface Viewport {
@@ -22,7 +24,7 @@ interface Viewport {
   bh: number;
 }
 
-export default function HexMiniMap({ grid, scrollRef, maxSize = 110, orient, theme = 'mint' }: HexMiniMapProps) {
+export default function HexMiniMap({ grid, scrollRef, maxSize = 110, orient, theme = 'mint', startCell }: HexMiniMapProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const wrapperRef = useRef<HTMLDivElement>(null);
   const [viewport, setViewport] = useState<Viewport | null>(null);
@@ -134,9 +136,13 @@ export default function HexMiniMap({ grid, scrollRef, maxSize = 110, orient, the
           color = 'rgba(56, 189, 248, 0.6)';
         } else if (cell.flagged) {
           color = '#fda4af';
+        } else if (cell.questioned) {
+          color = '#c4b5fd';
         } else {
           color = 'rgba(100, 116, 139, 0.4)';
         }
+
+        if (startCell && startCell.col === c && startCell.row === r) color = '#fcd34d';
 
         ctx.fillStyle = color;
         ctx.beginPath();
@@ -144,7 +150,7 @@ export default function HexMiniMap({ grid, scrollRef, maxSize = 110, orient, the
         ctx.fill();
       }
     }
-  }, [safeGrid, rows, cols, mapW, mapH, orient]);
+  }, [safeGrid, rows, cols, mapW, mapH, orient, startCell]);
 
   // Tap or drag on the minimap to scroll the board.
   const scrollFromPoint = useCallback((clientX: number, clientY: number) => {
@@ -203,13 +209,8 @@ export default function HexMiniMap({ grid, scrollRef, maxSize = 110, orient, the
   }
 
   return (
-    <div
-      className="fixed z-40 select-none touch-none"
-      style={{
-        bottom: 'max(1rem, env(safe-area-inset-bottom))',
-        left: 'max(0.75rem, env(safe-area-inset-left))',
-      }}
-    >
+    // Bottom left; on phones above the social button, which keeps the corner.
+    <div className="fixed z-40 select-none touch-none left-[max(0.75rem,env(safe-area-inset-left))] bottom-[calc(max(1rem,env(safe-area-inset-bottom))+3rem)] md:bottom-[max(1rem,env(safe-area-inset-bottom))]">
       <div
         ref={wrapperRef}
         onPointerDown={onPointerDown}

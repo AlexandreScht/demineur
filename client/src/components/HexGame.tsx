@@ -15,7 +15,10 @@ import HexMiniMap from "@/components/HexMiniMap";
 import SocialDrawer from "@/components/SocialDrawer";
 import NotificationStack, { type NotificationStackProps } from "@/components/NotificationStack";
 import { useSessionStore } from "@/store/session";
-import { normalizeHexView, resolveHexLineSegments } from "@/utils/hexView";
+import { hexMark, normalizeHexView, resolveHexLineSegments } from "@/utils/hexView";
+import { closedCellGesture, parseCellKey, type CellGesture, type CellMark } from "@/utils/gestures";
+import { useCellGestures } from "@/utils/useCellGestures";
+import CellMarkMenu from "@/components/CellMarkMenu";
 import type {
   Account, HexBoardView, HexCellView, HexInitData, HexLevelCompleteData,
   HexOrientation, HexSettings, PlayMode,
@@ -130,15 +133,13 @@ export default function HexGame({
   const [copied, setCopied] = useState(false);
   const [socialOpen, setSocialOpen] = useState(false);
   const [mobileFlagMode, setMobileFlagMode] = useState(false);
+  const [boardEpoch, setBoardEpoch] = useState(0); // bumped on each new board (drops touch gestures)
   const [time, setTime] = useState(0);
   const [isMobile, setIsMobile] = useState(false);
 
   const showMinimap = useSessionStore((s) => s.showMinimap);
   const toggleMinimap = useSessionStore((s) => s.toggleMinimap);
 
-  const lpRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const didLP = useRef(false);
-  const tMoved = useRef(false);
   const highlightTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const explodingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const explodedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -167,6 +168,7 @@ export default function HexGame({
 
   // Apply a fresh init payload (prop change or hex:init_game event).
   const applyInit = useCallback((d: HexInitData) => {
+    setBoardEpoch(n => n + 1);
     setView(prev => d.view ? normalizeHexView(d.view) : prev);
     setSettings(d.settings);
     setMode(d.mode);
@@ -232,6 +234,7 @@ export default function HexGame({
 
     const onLevelComplete = (d: HexLevelCompleteData) => {
       if (!mine(d)) return;
+      setBoardEpoch(n => n + 1);
       setLevel(d.level);
       setScore(d.score);
       setView(prev => d.view ? normalizeHexView(d.view) : prev);
@@ -303,7 +306,7 @@ export default function HexGame({
 
   // Clear timers on unmount
   useEffect(() => () => {
-    for (const t of [lpRef, highlightTimer, explodingTimer, explodedTimer, copiedTimer]) {
+    for (const t of [highlightTimer, explodingTimer, explodedTimer, copiedTimer]) {
       if (t.current) clearTimeout(t.current);
     }
   }, []);
@@ -319,15 +322,15 @@ export default function HexGame({
   const reveal = useCallback((col: number, row: number) => {
     const cell = grid[col]?.[row];
     if (!cell) return;
-    if (gameState === "won" || gameState === "lost" || !cell.active || cell.revealed || cell.flagged) return;
+    if (gameState === "won" || gameState === "lost" || !cell.active || cell.revealed || cell.flagged || cell.questioned) return;
     socket.emit("hex:reveal", { roomId, col, row });
   }, [grid, gameState, roomId]);
 
-  const flag = useCallback((col: number, row: number) => {
+  const flag = useCallback((col: number, row: number, mark?: CellMark) => {
     const cell = grid[col]?.[row];
     if (!cell) return;
     if (gameState === "idle" || gameState === "won" || gameState === "lost" || !cell.active || cell.revealed) return;
-    socket.emit("hex:flag", { roomId, col, row });
+    socket.emit("hex:flag", { roomId, col, row, mark });
   }, [grid, gameState, roomId]);
 
   const useHint = useCallback(() => {
@@ -406,6 +409,23 @@ export default function HexGame({
   const livesRemaining = infiniteMistakes ? -1 : Math.max(0, settings.mistakesAllowed - mistakes + 1);
   const finished = gameState === "won" || gameState === "lost";
   const minimapVisible = !finished && showMinimap && grid.length > 0;
+
+  // Touch and pen gestures (the mouse keeps the click / contextmenu handlers of the cells).
+  const gestureFor = (key: string): CellGesture | null => {
+    const [col, row] = parseCellKey(key);
+    const cell = grid[col]?.[row];
+    if (!cell || !cell.active) return null;
+    const leftClick = () => reveal(col, row);
+    if (cell.revealed) return { tap: leftClick };
+    const rightClick = () => flag(col, row);
+    // Nothing can be marked before the first reveal: a tap acts at once.
+    if (gameState === "idle") return { tap: mobileFlagMode ? rightClick : leftClick };
+    return closedCellGesture({
+      leftClick, rightClick, flagMode: mobileFlagMode,
+      mark: { current: hexMark(cell), set: mark => flag(col, row, mark) },
+    });
+  };
+  const gestures = useCellGestures({ cell: gestureFor, disabled: finished, resetKey: boardEpoch });
 
   const heartsEl = infiniteMistakes ? (
     <span className="flex items-center gap-1 text-rose-300 font-black text-sm">
@@ -585,9 +605,11 @@ export default function HexGame({
             </span>
           )}
           <span className="flex items-center gap-2 text-slate-500">
-            <span>Clic gauche · révéler</span>
+            <span>Clic gauche / tap · révéler</span>
             <span className="text-slate-700">·</span>
-            <span>Clic droit · drapeau</span>
+            <span>Clic droit / double tap · drapeau puis ?</span>
+            <span className="text-slate-700">·</span>
+            <span>Appui long · menu</span>
           </span>
         </div>
 
@@ -632,12 +654,12 @@ export default function HexGame({
         >
           <div
             ref={boardRef}
-            className="board-scroll relative overflow-auto rounded-xl md:rounded-2xl border border-white/[0.08] shadow-[0_20px_60px_-15px_rgba(0,0,0,0.7)] w-full max-h-[calc(100vh-200px)] md:max-h-[calc(100vh-180px)]"
+            className="game-board board-scroll relative overflow-auto rounded-xl md:rounded-2xl border border-white/[0.08] shadow-[0_20px_60px_-15px_rgba(0,0,0,0.7)] w-full max-h-[calc(100vh-200px)] md:max-h-[calc(100vh-180px)]"
             style={{ touchAction: "pan-x pan-y" }}
           >
             {/* Animated gradient background — drifts top-left → bottom-right */}
             <div className="hex-board-bg absolute inset-0 pointer-events-none" style={{ borderRadius: "inherit", minWidth: isMobile ? svgW + 4 : undefined, minHeight: isMobile ? svgH + 4 : undefined }} />
-            <div className="relative p-0.5 md:p-1.5" onMouseMove={handleMouseMove} onMouseLeave={leaveBoard}>
+            <div {...gestures.boardProps} className="relative p-0.5 md:p-1.5" onMouseMove={handleMouseMove} onMouseLeave={leaveBoard}>
               <svg
                 viewBox={`0 0 ${svgW} ${svgH}`}
                 preserveAspectRatio="xMidYMid meet"
@@ -758,6 +780,7 @@ export default function HexGame({
                         filter={isExploded ? "url(#hex-glow-red)" : isHinted ? "url(#hex-glow-amber)" : undefined}
                       >
                         <polygon
+                          data-cell={key}
                           points={pts}
                           fill={fill}
                           stroke={stroke}
@@ -766,30 +789,9 @@ export default function HexGame({
                             cursor: cell.revealed ? "default" : "pointer",
                             transition: "fill 0.12s, stroke 0.12s",
                           }}
-                          className={!cell.revealed && !cell.flagged ? "hover:brightness-[1.5]" : ""}
+                          className={!cell.revealed && !cell.flagged && !cell.questioned ? "hover:brightness-[1.5]" : ""}
                           onClick={() => reveal(col, row)}
                           onContextMenu={e => { e.preventDefault(); flag(col, row); }}
-                          onTouchStart={() => {
-                            didLP.current = false;
-                            tMoved.current = false;
-                            lpRef.current = setTimeout(() => {
-                              didLP.current = true;
-                              flag(col, row);
-                              navigator.vibrate?.(28);
-                            }, 420);
-                          }}
-                          onTouchMove={() => {
-                            tMoved.current = true;
-                            if (lpRef.current) clearTimeout(lpRef.current);
-                          }}
-                          onTouchEnd={e => {
-                            e.preventDefault();
-                            if (lpRef.current) clearTimeout(lpRef.current);
-                            if (!didLP.current && !tMoved.current) {
-                              if (mobileFlagMode) flag(col, row);
-                              else reveal(col, row);
-                            }
-                          }}
                         />
 
                         {/* Distant indicator: dashed ring around the cell */}
@@ -858,6 +860,19 @@ export default function HexGame({
                             🚩
                           </text>
                         )}
+
+                        {/* Question mark */}
+                        {!cell.revealed && cell.questioned && (
+                          <text
+                            x={cx} y={cy}
+                            textAnchor="middle" dominantBaseline="central"
+                            fontSize={22} fontWeight="800" fontFamily="monospace"
+                            fill="#c4b5fd"
+                            style={{ pointerEvents: "none", userSelect: "none" }}
+                          >
+                            ?
+                          </text>
+                        )}
                       </g>
                     );
                   })
@@ -888,6 +903,8 @@ export default function HexGame({
         {grid && !finished && showMinimap && (
           <HexMiniMap grid={grid} scrollRef={boardRef} orient={orient} theme={gameTheme} />
         )}
+
+        {gestures.menu && <CellMarkMenu {...gestures.menu} />}
 
         {/* New game */}
         <button
@@ -1012,7 +1029,7 @@ export default function HexGame({
             <button
               onClick={() => setMobileFlagMode(m => !m)}
               aria-pressed={mobileFlagMode}
-              title={mobileFlagMode ? "Tap = drapeau" : "Tap = révéler"}
+              title={mobileFlagMode ? "Tap = drapeau" : "Tap = révéler · double tap = drapeau · appui long = menu"}
               className={`w-14 h-14 rounded-2xl glass-strong flex items-center justify-center active:scale-95 transition-all border ${
                 mobileFlagMode
                   ? "border-rose-300/40 shadow-[0_0_20px_-4px_rgba(251,113,133,0.55)]"
@@ -1031,8 +1048,8 @@ export default function HexGame({
           <>
             <button
               onClick={() => setSocialOpen(true)}
-              className="fixed left-4 z-30 w-10 h-10 md:w-12 md:h-12 rounded-xl md:rounded-2xl glass-strong flex items-center justify-center hover:bg-white/[0.08] active:scale-95 transition-all shadow-[0_8px_28px_-8px_rgba(0,0,0,0.6)] border border-white/10"
-              style={{ bottom: minimapVisible ? "calc(1rem + 8.5rem)" : "1rem" }}
+              // Phones: always in the corner. Desktop: above the bottom-left minimap.
+              className={`fixed left-4 bottom-4 ${minimapVisible ? "md:bottom-[calc(1rem+8.5rem)]" : ""} z-30 w-10 h-10 md:w-12 md:h-12 rounded-xl md:rounded-2xl glass-strong flex items-center justify-center hover:bg-white/[0.08] active:scale-95 transition-all shadow-[0_8px_28px_-8px_rgba(0,0,0,0.6)] border border-white/10`}
               title="Social"
             >
               <Users className="w-5 h-5 text-cyan-accent" />

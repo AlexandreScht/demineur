@@ -434,10 +434,10 @@ function registerVersusHandlers(io, socket, ctx) {
 
   onAction('versus:start_ready', (match, key) => match.markFlashReady(key));
   onAction('versus:ms_click', (match, key, { x, y }) => match.msClick(key, x, y));
-  onAction('versus:ms_flag', (match, key, { x, y }) => match.msFlag(key, x, y));
+  onAction('versus:ms_flag', (match, key, { x, y, mark }) => match.msFlag(key, x, y, mark));
   onAction('versus:ms_scan', (match, key, { x, y }) => match.msScan(key, x, y));
   onAction('versus:hex_reveal', (match, key, { col, row }) => match.hexReveal(key, col, row));
-  onAction('versus:hex_flag', (match, key, { col, row }) => match.hexFlag(key, col, row));
+  onAction('versus:hex_flag', (match, key, { col, row, mark }) => match.hexFlag(key, col, row, mark));
   onAction('versus:hex_hint', (match, key) => match.hexHint(key));
 
   socket.on('versus:forfeit', guard('versus:forfeit', ({ roomId } = {}) => {

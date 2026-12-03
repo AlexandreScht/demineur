@@ -60,12 +60,28 @@ test('toggleFlag fait passer le drapeau de 0 à 1, puis à 2 et à 0', () => {
   }
 });
 
+test('toggleFlag avec une marque explicite la pose telle quelle et refuse une valeur invalide', () => {
+  const game = createEmptyGame(1, 1, 0);
+  const cell = game.grid[0][0];
+
+  for (const mark of [2, 2, 1, 0, 0]) {
+    assert.strictEqual(game.toggleFlag(0, 0, mark), cell);
+    assert.equal(cell.flag, mark);
+  }
+  cell.flag = 1;
+  for (const mark of [3, -1, 1.5, '2', null, true, {}, NaN]) {
+    assert.equal(game.toggleFlag(0, 0, mark), null);
+    assert.equal(cell.flag, 1);
+  }
+});
+
 test('toggleFlag refuse une case ouverte', () => {
   const game = createEmptyGame(1, 1, 0);
   const cell = game.grid[0][0];
   cell.isOpen = true;
 
   assert.equal(game.toggleFlag(0, 0), null);
+  assert.equal(game.toggleFlag(0, 0, 1), null);
   assert.equal(cell.flag, 0);
 });
 

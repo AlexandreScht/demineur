@@ -134,6 +134,8 @@ export interface HexCellView {
     active: boolean;
     revealed: boolean;
     flagged: boolean;
+    /** "?" note on a closed cell: protects it, never counts as a flag. */
+    questioned?: boolean;
     isMine?: boolean;
     adjacentMines?: number;
     adjacentConsecutive?: boolean;

@@ -442,7 +442,7 @@ test('le premier clic protège la case et ses voisins et déclenche la propagati
   assert.ok(result.changes.every(cell => cell.active && cell.revealed && !cell.isMine));
 });
 
-test('toggleFlag bascule le drapeau et ajuste minesLeft dans les deux sens', () => {
+test('toggleFlag fait défiler vide, drapeau, « ? » puis vide ; seul le drapeau compte dans minesLeft', () => {
   const game = createGame();
   firstClick(game);
   const cell = game.grid.flat().find(candidate => candidate.active && candidate.isMine);
@@ -450,12 +450,120 @@ test('toggleFlag bascule le drapeau et ajuste minesLeft dans les deux sens', () 
   const minesLeft = game.minesLeft;
 
   assert.equal(cell.flagged, false);
-  assert.deepEqual(game.toggleFlag(col, row), { col, row, flagged: true, minesLeft: minesLeft - 1 });
-  assert.equal(cell.flagged, true);
-  assert.equal(game.minesLeft, minesLeft - 1);
-  assert.deepEqual(game.toggleFlag(col, row), { col, row, flagged: false, minesLeft });
-  assert.equal(cell.flagged, false);
+  assert.equal(cell.questioned, false);
+  for (const [flagged, questioned, left] of [
+    [true, false, minesLeft - 1], [false, true, minesLeft], [false, false, minesLeft],
+  ]) {
+    assert.deepEqual(game.toggleFlag(col, row), { col, row, flagged, questioned, minesLeft: left });
+    assert.equal(cell.flagged, flagged);
+    assert.equal(cell.questioned, questioned);
+    assert.equal(game.minesLeft, left);
+  }
+});
+
+test('toggleFlag avec une marque explicite la pose telle quelle, même répétée', () => {
+  const game = createGame();
+  firstClick(game);
+  const { col, row } = game.grid.flat().find(cell => cell.active && !cell.revealed);
+  const cell = game.grid[col][row];
+  const minesLeft = game.minesLeft;
+
+  for (const mark of [2, 2, 1, 1, 0, 0, 2, 0]) {
+    assert.ok(game.toggleFlag(col, row, mark));
+    assert.equal(cell.flagged, mark === 1);
+    assert.equal(cell.questioned, mark === 2);
+    assert.equal(game.minesLeft, mark === 1 ? minesLeft - 1 : minesLeft);
+  }
+});
+
+test('toggleFlag refuse une marque invalide sans toucher à la case', () => {
+  const game = createGame();
+  firstClick(game);
+  const { col, row } = game.grid.flat().find(cell => cell.active && !cell.revealed);
+  game.toggleFlag(col, row, 1);
+  const cell = game.grid[col][row];
+
+  for (const mark of [3, -1, 1.5, '2', null, true, {}, NaN]) {
+    assert.equal(game.toggleFlag(col, row, mark), null);
+    assert.equal(cell.flagged, true);
+    assert.equal(cell.questioned, false);
+  }
+});
+
+test('une case « ? » est protégée contre la révélation, mine ou non', () => {
+  const game = createGame();
+  firstClick(game);
+  const mine = game.grid.flat().find(cell => cell.active && cell.isMine);
+  const safe = game.grid.flat().find(cell => cell.active && !cell.isMine && !cell.revealed);
+
+  for (const { col, row } of [mine, safe]) {
+    game.toggleFlag(col, row, 2);
+    assert.equal(game.reveal(col, row).ignored, true);
+    assert.equal(game.grid[col][row].revealed, false);
+  }
+  assert.equal(game.mistakes, 0);
+
+  game.toggleFlag(safe.col, safe.row, 0);
+  assert.equal(game.reveal(safe.col, safe.row).ignored, undefined);
+  assert.equal(game.grid[safe.col][safe.row].revealed, true);
+});
+
+test('la propagation n’ouvre pas une case « ? »', () => {
+  const grid = createGrid(5, 1);
+  decorateAdjacency('pointy', grid, 5, 1);
+  grid[2][0].questioned = true;
+
+  const next = flood('pointy', grid, 0, 0, 5, 1);
+
+  assert.deepEqual(next.map(column => column[0].revealed), [true, true, false, false, false]);
+});
+
+test('les « ? » ne comptent ni comme drapeaux ni pour la victoire', () => {
+  const game = createGame();
+  firstClick(game);
+  const minesLeft = game.minesLeft;
+  for (const { col, row, active, isMine } of game.grid.flat()) {
+    if (active && isMine) game.toggleFlag(col, row, 2);
+  }
+  const safe = game.grid.flat().find(cell => cell.active && !cell.isMine && !cell.revealed);
+  const { col, row } = safe;
+  game.toggleFlag(col, row, 2);
   assert.equal(game.minesLeft, minesLeft);
+
+  revealSafeCells(game);
+  assert.equal(game.state, 'playing');
+  assert.equal(game.checkWin(), false);
+
+  game.toggleFlag(col, row, 0);
+  assert.equal(game.reveal(col, row).won, true);
+});
+
+test('findHint peut désigner une case « ? » comme une case non marquée', () => {
+  const grid = createGrid(4, 1);
+  grid[0][0].revealed = true;
+  grid[2][0].revealed = true;
+  grid[3][0].isMine = true;
+  decorateAdjacency('pointy', grid, 4, 1);
+  grid[1][0].questioned = true;
+
+  assert.deepEqual(findHint('pointy', grid, 4, 1, { showLineHints: false }, 1),
+    { col: 1, row: 0, action: 'reveal' });
+});
+
+test('toClientView n’expose questioned que sur les cases fermées marquées « ? »', () => {
+  const game = createGame({ settings: { mistakesAllowed: 0 } });
+  firstClick(game);
+  const [first, second] = game.grid.flat().filter(cell => cell.active && cell.isMine);
+  game.toggleFlag(first.col, first.row, 2);
+
+  const closed = game.toClientView().grid[first.col][first.row];
+  assert.deepEqual(closed, {
+    col: first.col, row: first.row, active: true, revealed: false, flagged: false, questioned: true,
+  });
+  assert.equal(game.toClientView().grid.flat().filter(cell => 'questioned' in cell).length, 1);
+
+  assert.equal(game.reveal(second.col, second.row).lost, true);
+  assert.equal('questioned' in game.toClientView({ revealAll: true }).grid[first.col][first.row], false);
 });
 
 test('toggleFlag refuse les cellules révélées et inactives', () => {
@@ -467,8 +575,11 @@ test('toggleFlag refuse les cellules révélées et inactives', () => {
 
   for (const cell of [revealed, inactive]) {
     assert.ok(cell);
-    assert.equal(game.toggleFlag(cell.col, cell.row), null);
+    for (const mark of [undefined, 0, 1, 2]) {
+      assert.equal(game.toggleFlag(cell.col, cell.row, mark), null);
+    }
     assert.equal(cell.flagged, false);
+    assert.equal(cell.questioned, false);
     assert.equal(game.minesLeft, minesLeft);
   }
 });

@@ -198,10 +198,10 @@ function registerHexcellsHandlers(io, socket, ctx) {
     }
   });
 
-  socket.on('hex:flag', ({ roomId, col, row } = {}) => {
+  socket.on('hex:flag', ({ roomId, col, row, mark } = {}) => {
     const room = getHexRoom(roomId);
     if (!room) return;
-    const res = room.game.toggleFlag(col, row);
+    const res = room.game.toggleFlag(col, row, mark);
     if (!res) return;
     room.lastActivity = Date.now();
     emitUpdate(roomId, room.game, false);

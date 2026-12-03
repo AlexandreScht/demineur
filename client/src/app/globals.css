@@ -329,6 +329,13 @@ body { -ms-overflow-style: none; scrollbar-width: none; }
 /* Custom range thumb styling kept invisible (RangeSlider draws its own thumb) */
 input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; }
 
+/* Game boards: a long press must neither select text nor open the iOS callout */
+.game-board {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
 /* Focus ring */
 .focus-ring:focus {
   outline: none;

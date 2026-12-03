@@ -542,11 +542,11 @@ class VersusMatch {
     return { ok: true, exploded: false, boardAdvanced: false };
   }
 
-  msFlag(accountKey, x, y) {
+  msFlag(accountKey, x, y, mark) {
     if (!this.startSyncDone) return { ok: false, reason: 'START_LOCKED' };
     const player = this._activePlayer(accountKey, 'minesweeper');
     if (!player) return { ok: false };
-    if (!Number.isInteger(x) || !Number.isInteger(y) || !player.game.toggleFlag(x, y)) {
+    if (!Number.isInteger(x) || !Number.isInteger(y) || !player.game.toggleFlag(x, y, mark)) {
       return { ok: false, ignored: true };
     }
     return { ok: true };
@@ -589,11 +589,11 @@ class VersusMatch {
     return { ok: true, exploded: Boolean(result.hitMine), boardAdvanced: false };
   }
 
-  hexFlag(accountKey, col, row) {
+  hexFlag(accountKey, col, row, mark) {
     if (!this.startSyncDone) return { ok: false, reason: 'START_LOCKED' };
     const player = this._activePlayer(accountKey, 'hexcells');
     if (!player) return { ok: false };
-    return player.game.toggleFlag(col, row) ? { ok: true } : { ok: false, ignored: true };
+    return player.game.toggleFlag(col, row, mark) ? { ok: true } : { ok: false, ignored: true };
   }
 
   hexHint(accountKey) {

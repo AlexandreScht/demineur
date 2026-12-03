@@ -47,6 +47,7 @@ export default function Home() {
   const [scansAvailable, setScansAvailable] = useState(0);
   const [isScanning, setIsScanning] = useState(false);
   const [mobileFlagMode, setMobileFlagMode] = useState(false); // mobile: tap = reveal or flag
+  const [boardEpoch, setBoardEpoch] = useState(0); // bumped on each new board (drops touch gestures)
   // Hexcells: setup panel, last launched config, and the server room being played
   const [hexSetupOpen, setHexSetupOpen] = useState(false);
   const [lastHexConfig, setLastHexConfig] = useState<HexcellsConfig>(DEFAULT_HEXCELLS_CONFIG);
@@ -164,6 +165,7 @@ export default function Home() {
     }
 
     const onInitGame = (data: GameInitData) => {
+        setBoardEpoch(n => n + 1);
         setGrid(data.grid);
         setHp(data.hp);
         setInRoom(true);
@@ -190,6 +192,7 @@ export default function Home() {
 
     function onLevelComplete(data: LevelCompleteData) {
         const { grid: newGrid, score: newScore, level: newLevel, mines, scansAvailable } = data;
+        setBoardEpoch(n => n + 1);
         setGrid(currentGrid => {
             const merged = [...currentGrid, ...newGrid.slice(1)];
             setTransitionGrid(merged);
@@ -754,6 +757,8 @@ export default function Home() {
                             isScanning={isScanning}
                             onScan={() => setIsScanning(false)}
                             mobileFlagMode={mobileFlagMode}
+                            disabled={isGameOver || isGameWon || isTransitioning}
+                            resetKey={boardEpoch}
                         />
                     </motion.div>
                 </div>
@@ -805,7 +810,7 @@ export default function Home() {
           <button
             onClick={() => setMobileFlagMode(m => !m)}
             aria-pressed={mobileFlagMode}
-            title={mobileFlagMode ? 'Tap = place flag' : 'Tap = reveal cell'}
+            title={mobileFlagMode ? 'Tap = place flag' : 'Tap = reveal cell · double tap = flag · long press = menu'}
             className={`w-14 h-14 rounded-2xl glass-strong flex items-center justify-center active:scale-95 transition-all border ${
                 mobileFlagMode
                     ? 'border-rose-300/40 shadow-[0_0_20px_-4px_rgba(251,113,133,0.55)]'

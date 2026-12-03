@@ -544,13 +544,15 @@ class MinesweeperGame {
       }
   }
 
-  toggleFlag(x, y) {
+  // Without `mark`: cycle none, flag, question. With it: set that mark (0, 1 or 2).
+  toggleFlag(x, y, mark) {
       if (!this.isValid(x, y)) return null;
+      if (mark !== undefined && ![0, 1, 2].includes(mark)) return null;
       const cell = this.grid[y][x];
       
       if (cell.isOpen) return null; 
 
-      cell.flag = (cell.flag + 1) % 3;
+      cell.flag = mark ?? (cell.flag + 1) % 3;
       
       return cell;
   }

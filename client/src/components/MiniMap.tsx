@@ -9,6 +9,8 @@ interface MiniMapProps {
     cellPitchPx: number;
     /** Maximum minimap edge in CSS px. Width and height stay within this box. */
     maxSize?: number;
+    /** Versus start cell, painted yellow whatever its state. */
+    startCell?: { x: number; y: number } | null;
 }
 
 interface Viewport {
@@ -20,7 +22,7 @@ interface Viewport {
     bh: number;  // total board scrollHeight
 }
 
-export default function MiniMap({ grid, scrollRef, cellPitchPx, maxSize = 110 }: MiniMapProps) {
+export default function MiniMap({ grid, scrollRef, cellPitchPx, maxSize = 110, startCell }: MiniMapProps) {
     const canvasRef = useRef<HTMLCanvasElement>(null);
     const wrapperRef = useRef<HTMLDivElement>(null);
     const [viewport, setViewport] = useState<Viewport | null>(null);
@@ -97,6 +99,7 @@ export default function MiniMap({ grid, scrollRef, cellPitchPx, maxSize = 110 }:
                 } else if (cell.flag === 2) {
                     color = '#c4b5fd';
                 }
+                if (startCell && startCell.x === x && startCell.y === y) color = '#fcd34d';
                 if (color) {
                     ctx.fillStyle = color;
                     // Pixel-snap with a tiny overlap so adjacent cells don't show seams.
@@ -108,7 +111,7 @@ export default function MiniMap({ grid, scrollRef, cellPitchPx, maxSize = 110 }:
                 }
             }
         }
-    }, [grid, rows, cols, mapW, mapH]);
+    }, [grid, rows, cols, mapW, mapH, startCell]);
 
     // Tap or drag on the minimap to scroll the board to that location.
     const scrollFromPoint = useCallback((clientX: number, clientY: number) => {

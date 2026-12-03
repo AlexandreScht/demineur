@@ -227,12 +227,12 @@ function registerMinesweeperHandlers(io, socket, ctx) {
     socket.to(roomId).emit('partner_leave', { id: socket.id });
   });
 
-  socket.on('flag_cell', ({ x, y, roomId } = {}) => {
+  socket.on('flag_cell', ({ x, y, roomId, mark } = {}) => {
     const room = getLiveRoom(roomId);
     const game = room && room.game;
     if (!game || game.hp <= 0) return;
 
-    const cell = game.toggleFlag(x, y);
+    const cell = game.toggleFlag(x, y, mark);
     if (cell) {
       io.to(roomId).emit('update_grid', [toCellView(cell)]);
     }

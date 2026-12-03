@@ -35,10 +35,12 @@ export default function GlobalSettingsButton() {
         };
     }, [open]);
 
+    // Desktop only (still mounted on phones, which have the in-game minimap button):
+    // hiding it keeps the persisted settings hydrated.
     return (
         <div
             ref={containerRef}
-            className="fixed bottom-20 right-4 md:bottom-4 md:right-4 z-[70] flex flex-col items-end gap-2"
+            className="fixed bottom-4 right-4 z-[70] hidden md:flex flex-col items-end gap-2"
             style={{
                 marginBottom: 'env(safe-area-inset-bottom)',
                 marginRight: 'env(safe-area-inset-right)',

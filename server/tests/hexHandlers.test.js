@@ -153,16 +153,17 @@ test('hex:reveal génère le plateau au premier clic et diffuse la partie en cou
   }]);
 });
 
-test('hex:flag pose puis retire le drapeau et diffuse les deux vues', async () => {
+test('hex:flag fait défiler drapeau, « ? » puis vide et diffuse chaque vue', async () => {
   const { host, broadcasts } = setup();
   const { roomId, game } = await createHexRoom(host);
   await reveal(host, roomId);
   broadcasts.length = 0;
   const { col, row } = game.grid.flat().find(cell => cell.active && !cell.revealed);
 
-  for (const flagged of [true, false]) {
+  for (const [flagged, questioned] of [[true, false], [false, true], [false, false]]) {
     host.receive('hex:flag', { roomId, col, row });
     assert.equal(game.grid[col][row].flagged, flagged);
+    assert.equal(game.grid[col][row].questioned, questioned);
     assert.deepEqual(broadcasts.shift(), {
       target: roomId, event: 'hex:update',
       payload: {
@@ -172,6 +173,27 @@ test('hex:flag pose puis retire le drapeau et diffuse les deux vues', async () =
     });
   }
   assert.deepEqual(broadcasts, []);
+});
+
+test('hex:flag pose une marque explicite et ignore une marque invalide', async () => {
+  const { host, broadcasts } = setup();
+  const { roomId, game } = await createHexRoom(host);
+  await reveal(host, roomId);
+  broadcasts.length = 0;
+  const { col, row } = game.grid.flat().find(cell => cell.active && !cell.revealed);
+
+  host.receive('hex:flag', { roomId, col, row, mark: 2 });
+  assert.equal(game.grid[col][row].questioned, true);
+  assert.equal(broadcasts.length, 1);
+  assert.equal(broadcasts[0].payload.view.grid[col][row].questioned, true);
+
+  for (const mark of [7, '1', null]) host.receive('hex:flag', { roomId, col, row, mark });
+  assert.equal(broadcasts.length, 1);
+  assert.equal(game.grid[col][row].questioned, true);
+
+  host.receive('hex:flag', { roomId, col, row, mark: 0 });
+  assert.equal(game.grid[col][row].questioned, false);
+  assert.equal(game.grid[col][row].flagged, false);
 });
 
 test('hex:hint délivre le dernier indice puis signale que le stock est épuisé', async () => {

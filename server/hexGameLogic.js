@@ -276,7 +276,7 @@ class HexcellsGame {
     if (!Number.isInteger(col) || !Number.isInteger(row)
       || col < 0 || col >= this.cols || row < 0 || row >= this.rows) return ignored();
     const cell = this.grid[col][row];
-    if (!cell.active || cell.revealed || cell.flagged) return ignored();
+    if (!cell.active || cell.revealed || cell.flagged || cell.questioned) return ignored();
 
     if (!this.isGenerated) {
       this.generateBoard({ col, row });
@@ -322,15 +322,20 @@ class HexcellsGame {
     };
   }
 
-  toggleFlag(col, row) {
+  // Without `mark`: cycle none, flag, "?". With it: set that mark (0: none, 1: flag, 2: "?").
+  // "?" is a mere note: it protects the cell like a flag but never counts as one.
+  toggleFlag(col, row, mark) {
     if (!this.grid || this.state === 'won' || this.state === 'lost') return null;
     if (!Number.isInteger(col) || !Number.isInteger(row)
       || col < 0 || col >= this.cols || row < 0 || row >= this.rows) return null;
+    if (mark !== undefined && ![0, 1, 2].includes(mark)) return null;
     const cell = this.grid[col][row];
     if (!cell.active || cell.revealed || cell.autoFlagged) return null;
-    cell.flagged = !cell.flagged;
+    const next = mark ?? (cell.flagged ? 2 : cell.questioned ? 0 : 1);
+    cell.flagged = next === 1;
+    cell.questioned = next === 2;
     this.minesLeft = this.computeMinesLeft();
-    return { col, row, flagged: cell.flagged, minesLeft: this.minesLeft };
+    return { col, row, flagged: cell.flagged, questioned: cell.questioned, minesLeft: this.minesLeft };
   }
 
   useHint() {
@@ -397,7 +402,10 @@ class HexcellsGame {
           if (!cell.active) {
             column.push({ col: c, row: r, active: false, revealed: false, flagged: false });
           } else if (!shown) {
-            column.push({ col: c, row: r, active: true, revealed: false, flagged: cell.flagged });
+            column.push({
+              col: c, row: r, active: true, revealed: false, flagged: cell.flagged,
+              ...(cell.questioned ? { questioned: true } : {}),
+            });
           } else if (cell.isMine) {
             column.push({
               col: c, row: r, active: true, revealed: true, flagged: cell.flagged, isMine: true,
