@@ -67,7 +67,7 @@ function buildMatchStartPayload(match, player) {
     totalRounds: match.config.rounds,
     state: match.getPlayerState(player.accountKey),
     opponent: opp ? match.getPlayerProgress(opp.accountKey) : null,
-    ...(match.overtime ? { overtime: match.getOvertimePublic() } : {}),
+    ...(match.overtime ? { overtime: match.getOvertimeFor(player.accountKey) } : {}),
   };
 }
 
@@ -236,9 +236,8 @@ function dispatchActionResult(io, match, accountKey, res) {
   });
   emitOpponentProgress(io, match, accountKey);
   if (res.overtimeStarted) {
-    const payload = { roomId, ...res.overtimeStarted };
     for (const participant of match.players.values()) {
-      emitToPlayer(io, participant, 'versus:overtime_started', payload);
+      emitToPlayer(io, participant, 'versus:overtime_started', { roomId, ...match.getOvertimeFor(participant.accountKey) });
     }
   }
 }

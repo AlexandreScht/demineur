@@ -628,6 +628,38 @@ for (const gameType of ['minesweeper', 'hexcells']) {
     assert.equal(p2.boardIndex, 0);
   });
 
+  for (const style of ['full', 'flash']) {
+    test(`${gameType} ${style} Infini envoie la progression du plateau courant après chaque action`, async () => {
+      const sockets = setupSockets();
+      const { roomId, match, p1 } = await startSocketMatch(sockets, { gameType, style, format: 'infinite' });
+      unlockSocketStart(sockets, match);
+      const isHex = gameType === 'hexcells';
+      const coords = cell => (isHex ? { col: cell.col, row: cell.row } : { x: cell.x, y: cell.y });
+      const play = cell => sockets.host.receive(isHex ? 'hex_reveal' : 'ms_click', { roomId, ...coords(cell) });
+      const progressSent = () => sockets.events('opponent_progress').map(({ target, payload }) => {
+        assert.equal(target, 'guest');
+        return payload.opponent;
+      });
+
+      play(firstCell(p1, cell => !cell.isMine && (isHex ? cell.active && !cell.revealed : !cell.isOpen)));
+      const [afterClick] = progressSent();
+      assert.equal(afterClick.boardIndex, 0);
+      assert.equal(afterClick.progressPct, match.getProgressPct(p1));
+      assert.ok(afterClick.progressPct > 0);
+
+      clearBoard(match, p1, cell => {
+        sockets.emissions.length = 0;
+        play(cell);
+      });
+      const [afterAdvance] = progressSent();
+      assert.equal(sockets.events('board_advance').length, 1);
+      assert.equal(afterAdvance.boardIndex, 1);
+      assert.equal(afterAdvance.boardsCleared, 1);
+      assert.equal(afterAdvance.progressPct, match.getProgressPct(p1));
+      assert.ok(afterAdvance.progressPct < 100);
+    });
+  }
+
   test(`${gameType} donne la victoire à l’adversaire quand le dernier cœur est perdu`, () => {
     const { match, p1, p2 } = startMatch({ gameType });
     unlockStart(match);
@@ -697,6 +729,28 @@ test('en Infini, le premier joueur éliminé gagne si le survivant meurt moins l
   assert.equal(match.overtimeTimer, null);
 });
 
+test('en Infini, le sursis réserve la progression du joueur tombé à ce joueur', () => {
+  const { match, p1, p2 } = startMatch({ format: 'infinite' });
+  unlockStart(match);
+  clearBoard(match, p1);
+  revealSafeMinesweeperCell(match, p1);
+  const progress = match.getProgressPct(p1);
+  assert.ok(progress > 0);
+  assert.equal(match.getPlayerProgress(p1.accountKey).progressPct, progress);
+
+  loseMinesweeper(match, p1);
+  const overtime = match.getOvertimePublic();
+  const { targetProgressPct, ...survivorOvertime } = overtime;
+  assert.equal(targetProgressPct, progress);
+  assert.deepEqual(match.getOvertimeFor(p1.accountKey), overtime);
+  assert.deepEqual(match.getOvertimeFor(p2.accountKey), survivorOvertime);
+  assert.equal(match.getPlayerProgress(p1.accountKey).progressPct, 0);
+
+  revealSafeMinesweeperCell(match, p2);
+  assert.equal(match.getPlayerProgress(p2.accountKey).progressPct, match.getProgressPct(p2));
+  assert.equal(p1.finalProgressPct, progress);
+});
+
 test('en Infini, le survivant déjà devant gagne dès la première élimination', () => {
   const { match, p1, p2 } = startMatch({ format: 'infinite' });
   unlockStart(match);
@@ -709,6 +763,154 @@ test('en Infini, le survivant déjà devant gagne dès la première élimination
   assertMatchEnd(match, p2, p1, 'surpassed_opponent');
   assert.equal(match.getOvertimePublic(), null);
   assert.equal(match.overtimeTimer, null);
+});
+
+// Règle du sursis : il ne démarre que si le joueur éliminé en premier est strictement devant
+// (plateaux d'abord, puis % de progression). Sinon la partie se termine immédiatement.
+function loseAny(match, player) {
+  const isHex = match.gameType === 'hexcells';
+  for (const cell of player.game.grid.flat()) {
+    if (!cell.isMine || (isHex ? cell.revealed : cell.isOpen)) continue;
+    const result = click(match, player, cell);
+    if (!player.alive) return result;
+  }
+  assert.fail('le joueur aurait dû être éliminé');
+}
+
+function revealSafeAny(match, player) {
+  const isHex = match.gameType === 'hexcells';
+  const progressBefore = match.getProgressPct(player);
+  const cell = firstCell(player, candidate => !candidate.isMine && (isHex ? candidate.active && !candidate.revealed : !candidate.isOpen));
+  assert.equal(click(match, player, cell).ok, true);
+  assert.ok(match.getProgressPct(player) > progressBefore);
+}
+
+for (const [label, overrides] of [
+  ['Démineur Full', { gameType: 'minesweeper', style: 'full' }],
+  ['Démineur Flash', { gameType: 'minesweeper', style: 'flash' }],
+  ['Hexcells Full', { gameType: 'hexcells', style: 'full' }],
+  ['Hexcells Flash', { gameType: 'hexcells', style: 'flash' }],
+]) {
+  const setup = () => {
+    const started = startMatch({ ...overrides, format: 'infinite', overtimeSeconds: 45 });
+    unlockStart(started.match);
+    return started;
+  };
+  const assertImmediateWin = (match, result, winner, loser) => {
+    assert.deepEqual(result, {
+      ok: true, exploded: true,
+      matchEnd: { winnerKey: winner.accountKey, loserKey: loser.accountKey, reason: 'surpassed_opponent' },
+    });
+    assertMatchEnd(match, winner, loser, 'surpassed_opponent');
+    assert.equal(match.getOvertimePublic(), null);
+    assert.equal(match.overtimeTimer, null);
+  };
+
+  test(`${label} Infini : mort derrière aux plateaux, victoire immédiate de l’autre sans sursis`, () => {
+    const { match, p1, p2 } = setup();
+    clearBoard(match, p2);
+    assertImmediateWin(match, loseAny(match, p1), p2, p1);
+  });
+
+  test(`${label} Infini : mort derrière au % à plateaux égaux, victoire immédiate de l’autre sans sursis`, () => {
+    const { match, p1, p2 } = setup();
+    revealSafeAny(match, p2);
+    assertImmediateWin(match, loseAny(match, p1), p2, p1);
+  });
+
+  test(`${label} Infini : mort devant aux plateaux, le sursis démarre`, () => {
+    const { match, p1, p2 } = setup();
+    clearBoard(match, p1);
+    const result = loseAny(match, p1);
+    assert.deepEqual(result, {
+      ok: true, exploded: true, boardAdvanced: false, overtimeStarted: match.getOvertimePublic(),
+    });
+    assert.deepEqual(
+      [result.overtimeStarted.fallenKey, result.overtimeStarted.survivorKey, result.overtimeStarted.targetBoardsCleared],
+      [p1.accountKey, p2.accountKey, 1],
+    );
+    assert.equal(match.status, 'playing');
+    assert.ok(match.overtimeTimer);
+  });
+
+  test(`${label} Infini : mort devant au % à plateaux égaux, le sursis démarre`, () => {
+    const { match, p1, p2 } = setup();
+    revealSafeAny(match, p1);
+    const progress = match.getProgressPct(p1);
+    const result = loseAny(match, p1);
+    assert.deepEqual(result, {
+      ok: true, exploded: true, boardAdvanced: false, overtimeStarted: match.getOvertimePublic(),
+    });
+    assert.equal(result.overtimeStarted.targetBoardsCleared, 0);
+    assert.equal(result.overtimeStarted.targetProgressPct, progress);
+    assert.equal(result.overtimeStarted.survivorKey, p2.accountKey);
+    assert.equal(match.status, 'playing');
+    assert.ok(match.overtimeTimer);
+  });
+
+  test(`${label} Infini : les plateaux priment sur le % pour décider du sursis`, () => {
+    const { match, p1, p2 } = setup();
+    clearBoard(match, p1);
+    while (match.getProgressPct(p2) <= match.getProgressPct(p1)) revealSafeAny(match, p2);
+    assert.equal(p2.boardsCleared, 0);
+    assert.equal(loseAny(match, p1).overtimeStarted.targetBoardsCleared, 1);
+    assert.equal(match.status, 'playing');
+  });
+
+  test(`${label} Infini : égalité parfaite à la mort, le sursis démarre (nul seulement si toujours égaux à la fin)`, () => {
+    const { match, p1, p2 } = setup();
+    assert.equal(match.getProgressPct(p1), match.getProgressPct(p2));
+    const result = loseAny(match, p1);
+    assert.deepEqual(result, {
+      ok: true, exploded: true, boardAdvanced: false, overtimeStarted: match.getOvertimePublic(),
+    });
+    assert.deepEqual(
+      [result.overtimeStarted.fallenKey, result.overtimeStarted.survivorKey, result.overtimeStarted.targetBoardsCleared],
+      [p1.accountKey, p2.accountKey, 0],
+    );
+    assert.equal(result.overtimeStarted.targetProgressPct, match.getProgressPct(p2));
+    assert.equal(match.status, 'playing');
+    assert.ok(match.overtimeTimer);
+
+    // Le survivant meurt à égalité parfaite : match nul.
+    assert.deepEqual(loseAny(match, p2).matchEnd, { winnerKey: null, loserKey: null, reason: 'opponent_died' });
+    assert.equal(match.status, 'finished');
+    assert.equal(match.overtimeTimer, null);
+    for (const player of [p1, p2]) assert.equal(match.getMatchEndPayloadFor(player.accountKey).myResult, 'draw');
+  });
+}
+
+test('en Infini, la mort derrière termine le match pour les deux joueurs sans annoncer de sursis', async () => {
+  const sockets = setupSockets({ overtimeMsOverride: 20 });
+  const { roomId, match, p1, p2 } = await startSocketMatch(sockets, { format: 'infinite' });
+  unlockSocketStart(sockets, match);
+  clearBoard(match, p2);
+  loseMinesweeper(match, p1, ({ x, y }) => sockets.host.receive('ms_click', { roomId, x, y }));
+
+  assertMatchEnd(match, p2, p1, 'surpassed_opponent');
+  assert.deepEqual(sockets.events('overtime_started'), []);
+  assert.deepEqual(sockets.events('match_end').map(({ target, payload }) => [target, payload.reason, payload.myResult]), [
+    ['host', 'surpassed_opponent', 'loss'], ['guest', 'surpassed_opponent', 'win'],
+  ]);
+  await delay(40);
+  assert.equal(sockets.events('match_end').length, 2);
+});
+
+test('en Infini, une égalité parfaite à la première mort lance le sursis puis finit nul s’ils sont toujours égaux', async () => {
+  const sockets = setupSockets({ overtimeMsOverride: 20 });
+  const { roomId, match, p1 } = await startSocketMatch(sockets, { format: 'infinite' });
+  unlockSocketStart(sockets, match);
+  loseMinesweeper(match, p1, ({ x, y }) => sockets.host.receive('ms_click', { roomId, x, y }));
+
+  assert.equal(match.status, 'playing');
+  assert.equal(sockets.events('overtime_started').length, 2);
+  assert.deepEqual(sockets.events('match_end'), []);
+  await delay(40);
+
+  assert.deepEqual([match.status, match.winnerKey, match.loserKey, match.endReason], ['finished', null, null, 'overtime_expired']);
+  assert.deepEqual(sockets.events('match_end').map(({ target, payload }) => [target, payload.reason, payload.myResult]), [
+    ['host', 'overtime_expired', 'draw'], ['guest', 'overtime_expired', 'draw'],
+  ]);
 });
 
 test('le sursis est annoncé aux deux joueurs, repris à la reconnexion et écourté par le dépassement', async () => {
@@ -728,23 +930,27 @@ test('le sursis est annoncé aux deux joueurs, repris à la reconnexion et écou
     targetProgressPct: p1.finalProgressPct, startedAt: overtime.startedAt,
     endsAt: overtime.startedAt + 10000, durationMs: 10000,
   });
+  // Le survivant ne reçoit jamais la progression figée à battre.
+  const { targetProgressPct, ...survivorOvertime } = overtime;
+  assert.ok(targetProgressPct > 0);
   assert.deepEqual(sockets.emissions, [
     { target: 'host', event: 'versus:state_update', payload: {
       roomId, boardIndex: 1, exploded: true, state: match.getPlayerState(p1.accountKey),
     } },
     { target: 'guest', event: 'versus:opponent_progress', payload: {
-      roomId, opponent: match.getPlayerProgress(p1.accountKey),
+      roomId, opponent: { ...match.getPlayerProgress(p1.accountKey), progressPct: 0 },
     } },
     { target: 'host', event: 'versus:overtime_started', payload: { roomId, ...overtime } },
-    { target: 'guest', event: 'versus:overtime_started', payload: { roomId, ...overtime } },
+    { target: 'guest', event: 'versus:overtime_started', payload: { roomId, ...survivorOvertime } },
   ]);
 
   sockets.guest.disconnect();
   const reconnected = sockets.connect('guest-new', sockets.guest.socket.userAccount);
   await reconnected.receive('join_room', { roomId });
   assert.deepEqual(sockets.events('match_start').map(({ target, payload }) => [target, payload.overtime]), [
-    ['guest-new', overtime],
+    ['guest-new', survivorOvertime],
   ]);
+  assert.equal(sockets.events('match_start')[0].payload.opponent.progressPct, 0);
 
   clearBoard(match, p2, cell => play(reconnected, cell));
   assert.equal(match.status, 'playing');
@@ -772,22 +978,29 @@ test('le sursis est annoncé aux deux joueurs, repris à la reconnexion et écou
   assert.deepEqual(sockets.events('match_start').map(({ payload }) => Object.hasOwn(payload, 'overtime')), [false, false]);
 });
 
-for (const [label, prepare, winnerIndex] of [
-  ['départage au nombre de plateaux', (match, p1) => clearBoard(match, p1), 0],
-  ['départage à la progression du joueur tombé', (match, p1) => revealSafeMinesweeperCell(match, p1), 0],
-  ['départage à la progression du survivant', (match, p1, p2) => revealSafeMinesweeperCell(match, p2), 1],
-  ['égalité de plateaux et de progression', () => {}, null],
+// Le joueur tombé est devant ou à égalité à sa mort ; le survivant peut le rattraper pendant le sursis.
+for (const [label, prepare, catchUp, winnerIndex] of [
+  ['départage au nombre de plateaux', (match, p1) => clearBoard(match, p1), () => {}, 0],
+  ['départage à la progression du joueur tombé', (match, p1) => revealSafeMinesweeperCell(match, p1), () => {}, 0],
+  ['départage à la progression du survivant', (match, p1) => revealSafeMinesweeperCell(match, p1), (match, p2) => {
+    revealSafeMinesweeperCell(match, p2);
+    revealSafeMinesweeperCell(match, p2);
+  }, 1],
+  ['égalité de plateaux et de progression dès la mort', () => {}, () => {}, null],
+  ['égalité de plateaux et de progression après rattrapage', (match, p1) => revealSafeMinesweeperCell(match, p1),
+    (match, p2) => revealSafeMinesweeperCell(match, p2), null],
 ]) {
   test(`expiration du sursis avec ${label}`, async () => {
     const sockets = setupSockets({ overtimeMsOverride: 20 });
     const { roomId, match, p1, p2 } = await startSocketMatch(sockets, { format: 'infinite' });
     unlockSocketStart(sockets, match);
     prepare(match, p1, p2);
-    const progress = [p1, p2].map(player => match.getProgressPct(player));
     loseMinesweeper(match, p1, ({ x, y }) => sockets.host.receive('ms_click', { roomId, x, y }));
 
     assert.equal(match.status, 'playing');
     assert.deepEqual(sockets.events('match_end'), []);
+    catchUp(match, p2);
+    const progress = [p1, p2].map(player => match.getProgressPct(player));
     await delay(35);
 
     const players = [p1, p2];
@@ -1109,17 +1322,25 @@ for (const gameType of ['minesweeper', 'hexcells']) {
   });
 }
 
-for (const [label, prepare, expected] of [
-  ['le survivant meurt moins avancé', (match, p1) => revealSafeMinesweeperCell(match, p1), 'p1'],
-  ['le survivant meurt plus avancé', (match, p1, p2) => revealSafeMinesweeperCell(match, p2), 'p2'],
-  ['le survivant meurt à égalité parfaite', () => {}, null],
+// Le joueur tombé est devant ou à égalité à sa mort (sinon il n'y a pas de sursis) ; le survivant peut rattraper puis mourir.
+for (const [label, prepare, catchUp, expected] of [
+  ['le survivant meurt moins avancé', match => revealSafeMinesweeperCell(match, match.players.get('P1')), () => {}, 'p1'],
+  ['le survivant meurt plus avancé', match => revealSafeMinesweeperCell(match, match.players.get('P1')), (match, p2) => {
+    revealSafeMinesweeperCell(match, p2);
+    revealSafeMinesweeperCell(match, p2);
+  }, 'p2'],
+  ['le survivant meurt à égalité parfaite après rattrapage',
+    match => revealSafeMinesweeperCell(match, match.players.get('P1')),
+    (match, p2) => revealSafeMinesweeperCell(match, p2), null],
+  ['le survivant meurt à égalité parfaite dès la première mort', () => {}, () => {}, null],
 ]) {
   test(`sursis à plateaux égaux : ${label}`, () => {
     const { match, p1, p2 } = startMatch({ format: 'infinite' });
     unlockStart(match);
-    prepare(match, p1, p2);
+    prepare(match);
     loseMinesweeper(match, p1);
     assert.equal(match.status, 'playing');
+    catchUp(match, p2);
     assert.deepEqual(loseMinesweeper(match, p2).matchEnd, {
       winnerKey: expected ? { p1, p2 }[expected].accountKey : null,
       loserKey: expected ? { p1: p2, p2: p1 }[expected].accountKey : null,
@@ -1164,6 +1385,7 @@ test('reconnexion pendant le sursis : grâce annulée, sursis et progression res
   unlockSocketStart(sockets, match);
   loseMinesweeper(match, p1, ({ x, y }) => sockets.host.receive('ms_click', { roomId, x, y }));
   const overtime = match.getOvertimePublic();
+  const { targetProgressPct, ...survivorOvertime } = overtime;
 
   sockets.host.disconnect();
   sockets.guest.disconnect();
@@ -1178,10 +1400,10 @@ test('reconnexion pendant le sursis : grâce annulée, sursis et progression res
 
   assert.equal(p2.disconnectTimer, null);
   assert.deepEqual(sockets.events('match_start').map(({ target, payload }) => [
-    target, payload.overtime, payload.state.progressPct,
+    target, payload.overtime, payload.state.progressPct, payload.opponent.progressPct,
   ]), [
-    ['guest-new', overtime, match.getProgressPct(p2)],
-    ['host-new', overtime, p1.finalProgressPct],
+    ['guest-new', survivorOvertime, match.getProgressPct(p2), 0],
+    ['host-new', overtime, p1.finalProgressPct, match.getProgressPct(p2)],
   ]);
   assert.ok(match.getProgressPct(p2) > 0);
   await delay(100);

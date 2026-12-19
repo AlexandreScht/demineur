@@ -237,6 +237,14 @@ class VersusMatch {
     return { fallenKey, survivorKey, targetBoardsCleared, targetProgressPct, startedAt, endsAt, durationMs };
   }
 
+  // Vue du sursis pour un joueur : le survivant ne reçoit pas la progression à battre.
+  getOvertimeFor(accountKey) {
+    const overtime = this.getOvertimePublic();
+    if (!overtime || overtime.survivorKey !== accountKey) return overtime;
+    const { targetProgressPct, ...survivorView } = overtime;
+    return survivorView;
+  }
+
   _newMinesweeperGame(rows, cols) {
     const { minesweeperConfig: ms, infiniteOptions } = this.config;
     const game = new MinesweeperGame(
@@ -470,8 +478,15 @@ class VersusMatch {
       return { ok: true, exploded: true, matchEnd };
     }
 
-    if (!opponent || opponent.boardsCleared > player.boardsCleared) {
-      const matchEnd = this.finishMatch(opponent?.accountKey, player.accountKey, 'surpassed_opponent');
+    // Le sursis ne s'ignore que si le joueur éliminé est strictement derrière (plateaux, puis %) :
+    // l'autre gagne aussitôt. À égalité parfaite le sursis démarre ; le nul n'est prononcé qu'à son issue.
+    if (!opponent) {
+      const matchEnd = this.finishMatch(undefined, player.accountKey, 'surpassed_opponent');
+      return { ok: true, exploded: true, matchEnd };
+    }
+    const { winnerKey, loserKey } = this._compareInfiniteStandings(player, opponent);
+    if (winnerKey === opponent.accountKey) {
+      const matchEnd = this.finishMatch(winnerKey, loserKey, 'surpassed_opponent');
       return { ok: true, exploded: true, matchEnd };
     }
 
@@ -751,9 +766,11 @@ class VersusMatch {
       hp = game.getLivesRemaining();
       maxHp = game.settings.mistakesAllowed + 1;
     }
+    // Pendant le sursis, la progression figée du joueur tombé est la valeur à battre : elle reste secrète.
+    const hidden = this.overtime?.fallenKey === accountKey;
     return {
       pseudo, tag, boardIndex, boardsCleared, totalRounds: this.config.rounds,
-      hp, maxHp, alive, connected, progressPct: this.getProgressPct(player),
+      hp, maxHp, alive, connected, progressPct: hidden ? 0 : this.getProgressPct(player),
     };
   }
 

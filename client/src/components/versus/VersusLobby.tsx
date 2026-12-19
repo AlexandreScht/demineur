@@ -1,11 +1,12 @@
 "use client";
 import { motion } from 'framer-motion';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import {
     Activity,
     ArrowLeft,
     Check,
+    ChevronRight,
     Copy,
     Crown,
     Hexagon,
@@ -21,6 +22,8 @@ import {
 import GameContainer from '@/components/GameContainer';
 import SocialDrawer from '@/components/SocialDrawer';
 import NotificationStack, { type NotificationStackProps } from '@/components/NotificationStack';
+import PlayerProfileModal from '@/components/versus/PlayerProfileModal';
+import { socket } from '@/utils/socket';
 import type { Account, VersusConfig, VersusLobbyState, VersusPlayer } from '@/utils/types';
 
 export interface VersusLobbyProps {
@@ -66,11 +69,14 @@ interface PlayerCardProps {
     player: VersusPlayer | undefined;
     fallbackLabel?: string;
     isMe: boolean;
+    /** Opens the player's profile; only given for the other player's card */
+    onSelect?: () => void;
 }
 
-function PlayerCard({ title, icon, player, fallbackLabel, isMe }: PlayerCardProps) {
-    return (
-        <div className="glass-strong glass-tint-coral rounded-2xl p-4 flex items-center gap-3 min-w-0">
+function PlayerCard({ title, icon, player, fallbackLabel, isMe, onSelect }: PlayerCardProps) {
+    const cardClass = 'glass-strong glass-tint-coral rounded-2xl p-4 flex items-center gap-3 min-w-0';
+    const content = (
+        <>
             <div className="p-2.5 rounded-xl bg-rose-400/15 border border-rose-300/30 text-coral-accent shrink-0 [&>svg]:w-5 [&>svg]:h-5">
                 {icon}
             </div>
@@ -98,7 +104,20 @@ function PlayerCard({ title, icon, player, fallbackLabel, isMe }: PlayerCardProp
                     )}
                 </div>
             </div>
-        </div>
+            {onSelect && <ChevronRight className="w-4 h-4 text-slate-500 shrink-0" />}
+        </>
+    );
+
+    if (!onSelect || !player) return <div className={cardClass}>{content}</div>;
+    return (
+        <button
+            type="button"
+            onClick={onSelect}
+            aria-label={`Voir le profil de ${player.pseudo}`}
+            className={`${cardClass} w-full text-left cursor-pointer transition-all hover:bg-white/10 active:scale-[0.98]`}
+        >
+            {content}
+        </button>
     );
 }
 
@@ -113,17 +132,43 @@ export default function VersusLobby({
     const [socialOpen, setSocialOpen] = useState(false);
     const [copied, setCopied] = useState(false);
     const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const [profileKey, setProfileKey] = useState<string | null>(null);
+    // Accounts we sent a friend request to from this lobby
+    const [requested, setRequested] = useState<Set<string>>(new Set());
 
     useEffect(() => () => {
         if (copyTimer.current) clearTimeout(copyTimer.current);
     }, []);
 
+    useEffect(() => {
+        const onDeclined = ({ byPseudo, byTag }: { byPseudo: string; byTag: string }) => {
+            setRequested(prev => {
+                const next = new Set(prev);
+                next.delete(`${byPseudo}#${byTag}`);
+                return next;
+            });
+        };
+        socket.on('friend_request_declined', onDeclined);
+        return () => { socket.off('friend_request_declined', onDeclined); };
+    }, []);
+
+    const markRequested = useCallback((accountKey: string) => {
+        setRequested(prev => (prev.has(accountKey) ? prev : new Set(prev).add(accountKey)));
+    }, []);
+    const closeProfile = useCallback(() => setProfileKey(null), []);
+
     const { config, players } = lobby;
     const myKey = activeAccount ? `${activeAccount.pseudo}#${activeAccount.tag}` : null;
+    // Guests are keyed by their socket id server-side; only used to tell which card is mine
+    const selfKey = myKey ?? (socket.id ? `anon:${socket.id}` : null);
     const isHost = myKey !== null && myKey === lobby.hostKey;
     const host = players.find(p => p.accountKey === lobby.hostKey) ?? players.find(p => p.role === 'P1');
     const guest = players.find(p => p !== host);
     const ready = players.length >= 2;
+    const profilePlayer = players.find(p => p.accountKey === profileKey && p.accountKey !== selfKey) ?? null;
+    // Only the other player's card opens a profile
+    const selectOther = (p: VersusPlayer | undefined) =>
+        p && p.accountKey !== selfKey ? () => setProfileKey(p.accountKey) : undefined;
 
     const copyCode = async () => {
         try {
@@ -210,14 +255,16 @@ export default function VersusLobby({
                         icon={<Crown />}
                         player={host}
                         fallbackLabel={lobby.hostKey}
-                        isMe={host !== undefined && host.accountKey === myKey}
+                        isMe={host !== undefined && host.accountKey === selfKey}
+                        onSelect={selectOther(host)}
                     />
                     {guest ? (
                         <PlayerCard
                             title="Adversaire"
                             icon={<Swords />}
                             player={guest}
-                            isMe={guest.accountKey === myKey}
+                            isMe={guest.accountKey === selfKey}
+                            onSelect={selectOther(guest)}
                         />
                     ) : (
                         <div className="rounded-2xl p-4 flex items-center gap-3 border-2 border-dashed border-white/15 bg-white/[0.02] animate-pulse min-w-0">
@@ -293,6 +340,13 @@ export default function VersusLobby({
                     currentRoomId={lobby.roomId}
                 />
             )}
+            <PlayerProfileModal
+                player={profilePlayer}
+                activeAccount={activeAccount}
+                alreadyRequested={profilePlayer ? requested.has(profilePlayer.accountKey) : false}
+                onRequested={markRequested}
+                onClose={closeProfile}
+            />
             {notificationProps && <NotificationStack inGame={true} {...notificationProps} />}
         </GameContainer>
     );

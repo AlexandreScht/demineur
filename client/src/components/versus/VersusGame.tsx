@@ -752,10 +752,11 @@ function FlashReadyCard({ roomId, myReady, opponentReady }: {
   );
 }
 
-function OvertimeBanner({ overtime, iAmFallen, opponent }: {
+function OvertimeBanner({ overtime, iAmFallen, opponent, myProgressPct }: {
   overtime: VersusOvertime;
   iAmFallen: boolean;
   opponent: OpponentSummary;
+  myProgressPct: number;
 }) {
   const [now, setNow] = useState(() => Date.now());
 
@@ -769,14 +770,22 @@ function OvertimeBanner({ overtime, iAmFallen, opponent }: {
   const targetBoard = overtime.targetBoardsCleared + 1;
   const oppBoardNumber = Math.max(1, opponent.boardIndex + 1);
   const opponentProgress = Math.min(100, Math.max(0, Math.round(opponent.progressPct)));
+  // Progression figée de l'éliminé (réservée à lui par le serveur) ; départage : plateaux d'abord, puis %.
+  const fallenProgress = Math.min(100, Math.max(0, Math.round(overtime.targetProgressPct ?? myProgressPct)));
+  const standing = opponent.boardsCleared - overtime.targetBoardsCleared || opponentProgress - fallenProgress;
 
   return (
     <div className="mb-2 w-full max-w-xl rounded-2xl glass-strong glass-tint-amber border border-amber-300/30 px-3 py-2 text-center text-xs md:text-sm text-amber-100 shadow-[0_0_22px_-8px_rgba(251,113,133,0.55)]">
       {iAmFallen ? (
         <>
           <p>
-            <strong>Éliminé au plateau #{targetBoard} · Sursis <span className="tabular-nums">{clock}</span></strong>
-            {" — En attente du résultat ("}{opponent.pseudo} : #{oppBoardNumber} · {opponentProgress}%)
+            <strong>Éliminé · Sursis <span className="tabular-nums">{clock}</span></strong>
+            {" — "}{standing > 0 ? "L'adversaire vous dépasse" : standing < 0 ? "Vous restez devant" : "Égalité"}
+          </p>
+          <p className="mt-0.5 font-bold tabular-nums">
+            <span className="text-cyan-300">Moi #{targetBoard} · {fallenProgress}{"\u00a0"}%</span>
+            {" · "}
+            <span className="text-rose-300">Adversaire #{oppBoardNumber} · {opponentProgress}{"\u00a0"}%</span>
           </p>
           <div
             role="progressbar"
@@ -1194,7 +1203,7 @@ export default function VersusGame({
         )}
 
         {overtime && !matchEnd && (
-          <OvertimeBanner overtime={overtime} iAmFallen={iAmFallen} opponent={opponent} />
+          <OvertimeBanner overtime={overtime} iAmFallen={iAmFallen} opponent={opponent} myProgressPct={myProgressPct} />
         )}
 
         {/* Board (hidden behind the READY card during the Flash synchronized start) */}

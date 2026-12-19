@@ -120,6 +120,7 @@ function RoundLane({ done, current, progress, player }: {
 
 function RoundSegment({
     index,
+    title,
     myDone,
     oppDone,
     myCurrent,
@@ -128,6 +129,7 @@ function RoundSegment({
     oppPct,
 }: {
     index: number;
+    title?: string;
     myDone: boolean;
     oppDone: boolean;
     myCurrent: boolean;
@@ -142,7 +144,7 @@ function RoundSegment({
 
     return (
         <div
-            title={`Manche ${index}`}
+            title={title ?? `Manche ${index}`}
             className={`flex h-3.5 flex-1 min-w-0 flex-col gap-px overflow-hidden rounded-[3px] bg-white/10 transition-shadow ${ring}`}
         >
             <RoundLane done={myDone} current={myCurrent} progress={myPct} player="me" />
@@ -300,12 +302,28 @@ export default function OpponentBar({
                     >
                         {myAlive ? `Moi #${myBoardNumber}` : `💀 #${myBoardNumber}`}
                     </span>
-                    <RelativeTrack
-                        myIndex={myBoardNumber}
-                        oppIndex={oppBoardNumber}
-                        myAlive={myAlive}
-                        oppAlive={opponent.alive}
-                    />
+                    <div className="grid flex-1 min-w-14 gap-0.5">
+                        <RelativeTrack
+                            myIndex={myBoardNumber}
+                            oppIndex={oppBoardNumber}
+                            myAlive={myAlive}
+                            oppAlive={opponent.alive}
+                        />
+                        <div className="mx-1 flex">
+                            <RoundSegment
+                                index={myBoardNumber}
+                                title={opponent.alive
+                                    ? `Plateau en cours : moi ${myPct} %, adversaire ${oppPct} %`
+                                    : `Plateau en cours : moi ${myPct} %`}
+                                myDone={false}
+                                oppDone={false}
+                                myCurrent={myAlive}
+                                oppCurrent={opponent.alive}
+                                myPct={myPct}
+                                oppPct={oppPct}
+                            />
+                        </div>
+                    </div>
                     <span
                         className={`text-[11px] font-bold tabular-nums whitespace-nowrap ${opponent.alive ? 'text-rose-300' : 'text-slate-400'}`}
                         title={opponent.pseudo}
