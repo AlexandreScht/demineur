@@ -1,12 +1,14 @@
-const { randomBytes } = require('node:crypto');
-
+// Moteur universel : doit tourner à l'identique dans Node et dans un navigateur / Web Worker
+// (pas de node:crypto ni de Buffer — voir scripts/sync-engine.mjs).
 function randomSeed() {
-  return randomBytes(4).readUInt32BE(0);
+  return globalThis.crypto.getRandomValues(new Uint32Array(1))[0];
 }
+
+const utf8 = new TextEncoder();
 
 function hashSeed(seed) {
   let hash = 0x811c9dc5;
-  for (const byte of Buffer.from(seed, 'utf8')) {
+  for (const byte of utf8.encode(seed)) {
     hash = Math.imul(hash ^ byte, 0x01000193);
   }
   return hash >>> 0;
@@ -35,4 +37,4 @@ function shuffle(arr, rng = Math.random) {
   return arr;
 }
 
-module.exports = { createRng, randomSeed, shuffle, randInt };
+module.exports = { hashSeed, createRng, randomSeed, shuffle, randInt };

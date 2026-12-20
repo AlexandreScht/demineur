@@ -1,1 +1,5 @@
-{}
+{
+  "scripts": {
+    "sync-engine": "node scripts/sync-engine.mjs"
+  }
+}

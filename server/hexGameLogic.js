@@ -391,36 +391,40 @@ class HexcellsGame {
     }));
   }
 
+  // Vue publique d'une cellule : ce qu'un client a le droit de savoir (aucune donnée cachée d'une case fermée).
+  cellView(col, row, { revealAll = false } = {}) {
+    const cell = this.grid[col][row];
+    const shown = cell.revealed || revealAll;
+    if (!cell.active) {
+      return { col, row, active: false, revealed: false, flagged: false };
+    }
+    if (!shown) {
+      return {
+        col, row, active: true, revealed: false, flagged: cell.flagged,
+        ...(cell.questioned ? { questioned: true } : {}),
+      };
+    }
+    if (cell.isMine) {
+      return {
+        col, row, active: true, revealed: true, flagged: cell.flagged, isMine: true,
+        ...(cell.autoFlagged ? { autoFlagged: true } : {}),
+      };
+    }
+    return {
+      col, row, active: true, revealed: true, flagged: cell.flagged,
+      isGiven: cell.isGiven, isDistant: cell.isDistant,
+      adjacentMines: cell.isDistant ? 0 : cell.adjacentMines,
+      adjacentConsecutive: cell.isDistant ? true : cell.adjacentConsecutive,
+      distantMines: cell.isDistant ? cell.distantMines : 0,
+    };
+  }
+
   toClientView({ revealAll = false } = {}) {
     const grid = [];
     if (this.grid) {
       for (let c = 0; c < this.cols; c++) {
         const column = [];
-        for (let r = 0; r < this.rows; r++) {
-          const cell = this.grid[c][r];
-          const shown = cell.revealed || revealAll;
-          if (!cell.active) {
-            column.push({ col: c, row: r, active: false, revealed: false, flagged: false });
-          } else if (!shown) {
-            column.push({
-              col: c, row: r, active: true, revealed: false, flagged: cell.flagged,
-              ...(cell.questioned ? { questioned: true } : {}),
-            });
-          } else if (cell.isMine) {
-            column.push({
-              col: c, row: r, active: true, revealed: true, flagged: cell.flagged, isMine: true,
-              ...(cell.autoFlagged ? { autoFlagged: true } : {}),
-            });
-          } else {
-            column.push({
-              col: c, row: r, active: true, revealed: true, flagged: cell.flagged,
-              isGiven: cell.isGiven, isDistant: cell.isDistant,
-              adjacentMines: cell.isDistant ? 0 : cell.adjacentMines,
-              adjacentConsecutive: cell.isDistant ? true : cell.adjacentConsecutive,
-              distantMines: cell.isDistant ? cell.distantMines : 0,
-            });
-          }
-        }
+        for (let r = 0; r < this.rows; r++) column.push(this.cellView(c, r, { revealAll }));
         grid.push(column);
       }
     }

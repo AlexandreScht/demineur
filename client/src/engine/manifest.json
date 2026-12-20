@@ -1,0 +1,18 @@
+{
+  "engineVersion": "686f926779d7df88",
+  "files": {
+    "rng.js": "d2dc6818dd76908227bbaa15c3ad4a1896fc8a4173be89f850c770946d50721a",
+    "gameLogic.js": "0eaf34dc890b4226a8c9bf7c6102c395980c56e32b9721516414acc853d6fb18",
+    "minesweeperSolver.js": "8b56c878cddc9c3ce649c5507d3e83820d462516713c0375edfce09fab6f97dc",
+    "solver/constraintEngine.js": "fd49ab9a8cb80d1a7724fbbc8f8f2565ecf6ff3e1d7fd95332f4083093ee4699",
+    "hexGameLogic.js": "e5e7bc242cb8dd691927dbf16eddb7591f7ef340de401fac04547693a8d6bb0f",
+    "hexSolver.js": "f17703cee82570a07886cde25cf4385d8c5c416dfcb2e6409e054a72afc29906",
+    "hex/geometry.js": "5a2814e7ce7099516014809c5157f678b9ab70eaa1e137691efaa326c087aba1",
+    "hex/shape.js": "f0df351a0aa28699714a294b6c82adcac42ad8842f296be7dfdc403a938a0946",
+    "views.js": "67bf4b5b23e6e8b0287bc3762a27795ecdd76ff84e2b7ee00bd194364c2cf6f4",
+    "engine/msRoom.js": "bcafea42d81ab792afa60e354d236ba3fc220abec70f77e738d6500053abd1d9",
+    "engine/compactBoard.js": "79c28d66f3cd5247f3b34c3b21814dd8c4fcf6793d6dfcb76d4b8771dbff81b1",
+    "engine/stateHash.js": "ed7f59f569d777dd85d951af757847dc7065844fcc08ce8459dd8dc87be710cc",
+    "engine/msJournal.js": "12f0150415b29a87b88217fe6c92a3a46e228aa4219040d16bdb53abc77800e2"
+  }
+}

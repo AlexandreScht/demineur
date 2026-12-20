@@ -1,0 +1,4974 @@
+{
+ "classic/easy/golden-1": {
+  "orient": "flat",
+  "totalMines": 14,
+  "minesLeft": 14,
+  "noGuessFallback": false,
+  "isGenerated": true,
+  "cells": [
+   "*22*..1*110",
+   "12*4.1..2*1",
+   "01*2*10.111",
+   "01211000010",
+   "01*100001*1",
+   "..10010011.",
+   "..011*210..",
+   "..1*34*100.",
+   "...2**200.."
+  ],
+  "state": [
+   "-----------",
+   "-----r-----",
+   "-----rr----",
+   "---rrrrrg--",
+   "---rrrrrr--",
+   "--rrrrrrg--",
+   "--rrr-rrg--",
+   "--r--------",
+   "-------g---"
+  ],
+  "consecutive": [
+   "c-cc--ccccc",
+   "cccc-c---cc",
+   "ccc-ccc-ccc",
+   "cc-cccccccc",
+   "ccccccccccc",
+   "--cccccccc-",
+   "--ccccccc--",
+   "--cc--cccc-",
+   "---ccc-cc--"
+  ],
+  "distant": [
+   [
+    8,
+    3,
+    2
+   ]
+  ],
+  "lineHints": [
+   {
+    "axis": "col",
+    "index": 0,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 5,
+      "mineCount": 1,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "col",
+    "index": 1,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 5,
+      "mineCount": 0,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "col",
+    "index": 2,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 8,
+      "mineCount": 3,
+      "consecutive": false
+     }
+    ]
+   },
+   {
+    "axis": "col",
+    "index": 3,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 9,
+      "mineCount": 2,
+      "consecutive": false
+     }
+    ]
+   },
+   {
+    "axis": "col",
+    "index": 4,
+    "segments": [
+     {
+      "startIdx": 2,
+      "length": 7,
+      "mineCount": 2,
+      "consecutive": false
+     }
+    ]
+   },
+   {
+    "axis": "col",
+    "index": 5,
+    "segments": [
+     {
+      "startIdx": 1,
+      "length": 8,
+      "mineCount": 2,
+      "consecutive": false
+     }
+    ]
+   },
+   {
+    "axis": "col",
+    "index": 6,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 1,
+      "mineCount": 0,
+      "consecutive": true
+     },
+     {
+      "startIdx": 2,
+      "length": 7,
+      "mineCount": 1,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "col",
+    "index": 7,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 1,
+      "mineCount": 1,
+      "consecutive": true
+     },
+     {
+      "startIdx": 3,
+      "length": 6,
+      "mineCount": 0,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "col",
+    "index": 8,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 9,
+      "mineCount": 0,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "col",
+    "index": 9,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 6,
+      "mineCount": 2,
+      "consecutive": false
+     },
+     {
+      "startIdx": 7,
+      "length": 1,
+      "mineCount": 0,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "col",
+    "index": 10,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 5,
+      "mineCount": 0,
+      "consecutive": true
+     }
+    ]
+   }
+  ]
+ },
+ "classic/easy/golden-2": {
+  "orient": "pointy",
+  "totalMines": 14,
+  "minesLeft": 14,
+  "noGuessFallback": false,
+  "isGenerated": true,
+  "cells": [
+   "...*102*11*",
+   "...102*2011",
+   "0...01*2000",
+   "11.00121011",
+   "1*.2101*11*",
+   "12**.1..022",
+   ".01211*.12*",
+   "..000111*31",
+   "...000002*1"
+  ],
+  "state": [
+   "-----------",
+   "---rg------",
+   "----rr-----",
+   "---grr-----",
+   "----rrr----",
+   "-----r--g--",
+   "-----------",
+   "-----------",
+   "-------g---"
+  ],
+  "consecutive": [
+   "---cccccccc",
+   "---cccccccc",
+   "c---ccccccc",
+   "cc-ccc-cccc",
+   "cc-cccccccc",
+   "cccc-c--c-c",
+   "-cccccc-c-c",
+   "--ccccccc-c",
+   "---cccccccc"
+  ],
+  "distant": [
+   [
+    4,
+    1,
+    3
+   ]
+  ],
+  "lineHints": [
+   {
+    "axis": "row",
+    "index": 0,
+    "segments": [
+     {
+      "startIdx": 3,
+      "length": 8,
+      "mineCount": 3,
+      "consecutive": false
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 1,
+    "segments": [
+     {
+      "startIdx": 3,
+      "length": 8,
+      "mineCount": 1,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 2,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 1,
+      "mineCount": 0,
+      "consecutive": true
+     },
+     {
+      "startIdx": 4,
+      "length": 7,
+      "mineCount": 1,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 3,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 2,
+      "mineCount": 0,
+      "consecutive": true
+     },
+     {
+      "startIdx": 3,
+      "length": 8,
+      "mineCount": 0,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 4,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 2,
+      "mineCount": 1,
+      "consecutive": true
+     },
+     {
+      "startIdx": 3,
+      "length": 8,
+      "mineCount": 2,
+      "consecutive": false
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 5,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 4,
+      "mineCount": 2,
+      "consecutive": true
+     },
+     {
+      "startIdx": 5,
+      "length": 1,
+      "mineCount": 0,
+      "consecutive": true
+     },
+     {
+      "startIdx": 8,
+      "length": 3,
+      "mineCount": 0,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 6,
+    "segments": [
+     {
+      "startIdx": 1,
+      "length": 6,
+      "mineCount": 1,
+      "consecutive": true
+     },
+     {
+      "startIdx": 8,
+      "length": 3,
+      "mineCount": 1,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 7,
+    "segments": [
+     {
+      "startIdx": 2,
+      "length": 9,
+      "mineCount": 1,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 8,
+    "segments": [
+     {
+      "startIdx": 3,
+      "length": 8,
+      "mineCount": 1,
+      "consecutive": true
+     }
+    ]
+   }
+  ]
+ },
+ "classic/easy/golden-3": {
+  "orient": "pointy",
+  "totalMines": 14,
+  "minesLeft": 14,
+  "noGuessFallback": false,
+  "isGenerated": true,
+  "cells": [
+   "0..1*2**11*",
+   "0..11.32022",
+   "00.....*21*",
+   "001*1..*111",
+   "110220.1100",
+   "*.1*1.00110",
+   "11.22110.*1",
+   "0.2*2*10110",
+   "0.*21110000"
+  ],
+  "state": [
+   "-----------",
+   "-----------",
+   "---------g-",
+   "--g-r------",
+   "----rr-----",
+   "----r------",
+   "-----------",
+   "-----------",
+   "---gg------"
+  ],
+  "consecutive": [
+   "c--cccccccc",
+   "c--cc-c-c-c",
+   "cc-----cccc",
+   "ccccc--cccc",
+   "ccc--c-cccc",
+   "c-ccc-ccccc",
+   "cc---ccc-cc",
+   "c--c-cccccc",
+   "c-c-ccccccc"
+  ],
+  "distant": [
+   [
+    3,
+    8,
+    2
+   ]
+  ],
+  "lineHints": [
+   {
+    "axis": "row",
+    "index": 0,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 1,
+      "mineCount": 0,
+      "consecutive": true
+     },
+     {
+      "startIdx": 3,
+      "length": 8,
+      "mineCount": 4,
+      "consecutive": false
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 1,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 1,
+      "mineCount": 0,
+      "consecutive": true
+     },
+     {
+      "startIdx": 3,
+      "length": 2,
+      "mineCount": 0,
+      "consecutive": true
+     },
+     {
+      "startIdx": 6,
+      "length": 5,
+      "mineCount": 0,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 2,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 2,
+      "mineCount": 0,
+      "consecutive": true
+     },
+     {
+      "startIdx": 7,
+      "length": 4,
+      "mineCount": 2,
+      "consecutive": false
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 3,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 5,
+      "mineCount": 1,
+      "consecutive": true
+     },
+     {
+      "startIdx": 7,
+      "length": 4,
+      "mineCount": 1,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 4,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 6,
+      "mineCount": 0,
+      "consecutive": true
+     },
+     {
+      "startIdx": 7,
+      "length": 4,
+      "mineCount": 0,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 5,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 1,
+      "mineCount": 1,
+      "consecutive": true
+     },
+     {
+      "startIdx": 2,
+      "length": 3,
+      "mineCount": 1,
+      "consecutive": true
+     },
+     {
+      "startIdx": 6,
+      "length": 5,
+      "mineCount": 0,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 6,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 2,
+      "mineCount": 0,
+      "consecutive": true
+     },
+     {
+      "startIdx": 3,
+      "length": 5,
+      "mineCount": 0,
+      "consecutive": true
+     },
+     {
+      "startIdx": 9,
+      "length": 2,
+      "mineCount": 1,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 7,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 1,
+      "mineCount": 0,
+      "consecutive": true
+     },
+     {
+      "startIdx": 2,
+      "length": 9,
+      "mineCount": 2,
+      "consecutive": false
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 8,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 1,
+      "mineCount": 0,
+      "consecutive": true
+     },
+     {
+      "startIdx": 2,
+      "length": 9,
+      "mineCount": 1,
+      "consecutive": true
+     }
+    ]
+   }
+  ]
+ },
+ "classic/easy/7": {
+  "orient": "pointy",
+  "totalMines": 14,
+  "minesLeft": 14,
+  "noGuessFallback": false,
+  "isGenerated": true,
+  "cells": [
+   "001**201*20",
+   "102**102*10",
+   "*10231001.0",
+   "101*1011..0",
+   "0111101*...",
+   "1*10001....",
+   "011..00...0",
+   "01..11011.1",
+   "01*1.*11*2*"
+  ],
+  "state": [
+   "g-g--------",
+   "-----------",
+   "-----rg----",
+   "----rrr----",
+   "---rrrr----",
+   "--rrrrr----",
+   "-g---rr----",
+   "----rrrr---",
+   "------rr---"
+  ],
+  "consecutive": [
+   "ccccccccccc",
+   "ccccccccccc",
+   "ccc--cccc-c",
+   "cccccccc--c",
+   "cccccccc---",
+   "ccccccc----",
+   "ccc--cc---c",
+   "cc--ccccc-c",
+   "cccc-cccccc"
+  ],
+  "distant": [
+   [
+    1,
+    6,
+    2
+   ]
+  ],
+  "lineHints": [
+   {
+    "axis": "row",
+    "index": 0,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 11,
+      "mineCount": 3,
+      "consecutive": false
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 1,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 11,
+      "mineCount": 3,
+      "consecutive": false
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 2,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 9,
+      "mineCount": 1,
+      "consecutive": true
+     },
+     {
+      "startIdx": 10,
+      "length": 1,
+      "mineCount": 0,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 3,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 8,
+      "mineCount": 1,
+      "consecutive": true
+     },
+     {
+      "startIdx": 10,
+      "length": 1,
+      "mineCount": 0,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 4,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 8,
+      "mineCount": 1,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 5,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 7,
+      "mineCount": 1,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 6,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 3,
+      "mineCount": 0,
+      "consecutive": true
+     },
+     {
+      "startIdx": 5,
+      "length": 2,
+      "mineCount": 0,
+      "consecutive": true
+     },
+     {
+      "startIdx": 10,
+      "length": 1,
+      "mineCount": 0,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 7,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 2,
+      "mineCount": 0,
+      "consecutive": true
+     },
+     {
+      "startIdx": 4,
+      "length": 5,
+      "mineCount": 0,
+      "consecutive": true
+     },
+     {
+      "startIdx": 10,
+      "length": 1,
+      "mineCount": 0,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 8,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 4,
+      "mineCount": 1,
+      "consecutive": true
+     },
+     {
+      "startIdx": 5,
+      "length": 6,
+      "mineCount": 3,
+      "consecutive": false
+     }
+    ]
+   }
+  ]
+ },
+ "classic/medium/golden-1": {
+  "orient": "flat",
+  "totalMines": 36,
+  "minesLeft": 36,
+  "noGuessFallback": false,
+  "isGenerated": true,
+  "cells": [
+   "0000012*22**2*1",
+   "01110.*3*34*31.",
+   "01*11*202**2110",
+   "01211111222.1*1",
+   "02*10101*20..11",
+   "1*322*102*1..10",
+   "23*2**2011.11*2",
+   "*21133210..*2.*",
+   "2*11*3*2..2210.",
+   "2*201.*102*101.",
+   "111101111*201*2",
+   "001*2*2*211012*"
+  ],
+  "state": [
+   "---------------",
+   "-g-------------",
+   "-g-------------",
+   "------g-----g--",
+   "-------r-------",
+   "------rrr------",
+   "------rrrr-----",
+   "------rrr------",
+   "-----g---------",
+   "--g-g----------",
+   "---------------",
+   "g---g----------"
+  ],
+  "consecutive": [
+   "ccccccccc-ccccc",
+   "ccccc-ccc-cc-c-",
+   "cccccccc-cccccc",
+   "cc-ccccc--c-ccc",
+   "c-ccccccc-c--cc",
+   "cc--cccc-cc--cc",
+   "--c-cccccc-cccc",
+   "c-cc---cc--c--c",
+   "-cccc-cc--c-cc-",
+   "ccccc-ccc-cccc-",
+   "cccccccccc-cccc",
+   "cccccccc-cccccc"
+  ],
+  "distant": [
+   [
+    1,
+    1,
+    1
+   ],
+   [
+    6,
+    3,
+    3
+   ],
+   [
+    0,
+    11,
+    1
+   ]
+  ],
+  "lineHints": [
+   {
+    "axis": "col",
+    "index": 0,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 12,
+      "mineCount": 1,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "col",
+    "index": 1,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 12,
+      "mineCount": 3,
+      "consecutive": false
+     }
+    ]
+   },
+   {
+    "axis": "col",
+    "index": 2,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 12,
+      "mineCount": 3,
+      "consecutive": false
+     }
+    ]
+   },
+   {
+    "axis": "col",
+    "index": 3,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 12,
+      "mineCount": 1,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "col",
+    "index": 4,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 12,
+      "mineCount": 2,
+      "consecutive": false
+     }
+    ]
+   },
+   {
+    "axis": "col",
+    "index": 5,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 1,
+      "mineCount": 0,
+      "consecutive": true
+     },
+     {
+      "startIdx": 2,
+      "length": 7,
+      "mineCount": 3,
+      "consecutive": false
+     },
+     {
+      "startIdx": 10,
+      "length": 2,
+      "mineCount": 1,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "col",
+    "index": 6,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 12,
+      "mineCount": 3,
+      "consecutive": false
+     }
+    ]
+   },
+   {
+    "axis": "col",
+    "index": 7,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 12,
+      "mineCount": 2,
+      "consecutive": false
+     }
+    ]
+   },
+   {
+    "axis": "col",
+    "index": 8,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 8,
+      "mineCount": 2,
+      "consecutive": false
+     },
+     {
+      "startIdx": 9,
+      "length": 3,
+      "mineCount": 0,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "col",
+    "index": 9,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 7,
+      "mineCount": 2,
+      "consecutive": false
+     },
+     {
+      "startIdx": 9,
+      "length": 3,
+      "mineCount": 1,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "col",
+    "index": 10,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 6,
+      "mineCount": 2,
+      "consecutive": false
+     },
+     {
+      "startIdx": 8,
+      "length": 4,
+      "mineCount": 1,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "col",
+    "index": 11,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 3,
+      "mineCount": 2,
+      "consecutive": true
+     },
+     {
+      "startIdx": 6,
+      "length": 6,
+      "mineCount": 1,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "col",
+    "index": 12,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 4,
+      "mineCount": 0,
+      "consecutive": true
+     },
+     {
+      "startIdx": 6,
+      "length": 6,
+      "mineCount": 0,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "col",
+    "index": 13,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 7,
+      "mineCount": 3,
+      "consecutive": false
+     },
+     {
+      "startIdx": 8,
+      "length": 4,
+      "mineCount": 1,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "col",
+    "index": 14,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 1,
+      "mineCount": 0,
+      "consecutive": true
+     },
+     {
+      "startIdx": 2,
+      "length": 6,
+      "mineCount": 1,
+      "consecutive": true
+     },
+     {
+      "startIdx": 10,
+      "length": 2,
+      "mineCount": 1,
+      "consecutive": true
+     }
+    ]
+   }
+  ]
+ },
+ "classic/medium/golden-2": {
+  "orient": "pointy",
+  "totalMines": 33,
+  "minesLeft": 33,
+  "noGuessFallback": false,
+  "isGenerated": true,
+  "cells": [
+   "00011000011000.",
+   "102*10001*2....",
+   "*11*301102*....",
+   "113*23*113310.0",
+   "12*22**21***210",
+   "*32012102*32*21",
+   "13*..000.1101.*",
+   "2*.1.00.....3*2",
+   "2*3*1110.0..**2",
+   "*3222*.00.12210",
+   "**2*2*310..*101",
+   "211112*1..1101*"
+  ],
+  "state": [
+   "------------g--",
+   "---------------",
+   "--g------------",
+   "---------------",
+   "-g-----rr------",
+   "----rrrrr------",
+   "-----rrr-------",
+   "-----rr--------",
+   "--g--rrr-r-----",
+   "-------rr-----g",
+   "------grr------",
+   "--g----r-----g-"
+  ],
+  "consecutive": [
+   "cccccccccccccc-",
+   "ccccccccccc----",
+   "ccccccccccc----",
+   "cc-c-cccc--cc-c",
+   "c-c--ccccccc-cc",
+   "c--cccccccc-ccc",
+   "c-c--ccc-cccc-c",
+   "cc-c-cc-----ccc",
+   "cccccccc-c--ccc",
+   "cc--cc-cc-c-ccc",
+   "cc-c-c-cc--cccc",
+   "ccccc-cc--ccccc"
+  ],
+  "distant": [
+   [
+    2,
+    2,
+    5
+   ],
+   [
+    13,
+    11,
+    1
+   ]
+  ],
+  "lineHints": [
+   {
+    "axis": "row",
+    "index": 0,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 14,
+      "mineCount": 0,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 1,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 11,
+      "mineCount": 2,
+      "consecutive": false
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 2,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 11,
+      "mineCount": 3,
+      "consecutive": false
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 3,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 13,
+      "mineCount": 2,
+      "consecutive": false
+     },
+     {
+      "startIdx": 14,
+      "length": 1,
+      "mineCount": 0,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 4,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 15,
+      "mineCount": 6,
+      "consecutive": false
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 5,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 15,
+      "mineCount": 3,
+      "consecutive": false
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 6,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 3,
+      "mineCount": 1,
+      "consecutive": true
+     },
+     {
+      "startIdx": 5,
+      "length": 3,
+      "mineCount": 0,
+      "consecutive": true
+     },
+     {
+      "startIdx": 9,
+      "length": 4,
+      "mineCount": 0,
+      "consecutive": true
+     },
+     {
+      "startIdx": 14,
+      "length": 1,
+      "mineCount": 1,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 7,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 2,
+      "mineCount": 1,
+      "consecutive": true
+     },
+     {
+      "startIdx": 3,
+      "length": 1,
+      "mineCount": 0,
+      "consecutive": true
+     },
+     {
+      "startIdx": 5,
+      "length": 2,
+      "mineCount": 0,
+      "consecutive": true
+     },
+     {
+      "startIdx": 12,
+      "length": 3,
+      "mineCount": 1,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 8,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 8,
+      "mineCount": 2,
+      "consecutive": false
+     },
+     {
+      "startIdx": 9,
+      "length": 1,
+      "mineCount": 0,
+      "consecutive": true
+     },
+     {
+      "startIdx": 12,
+      "length": 3,
+      "mineCount": 2,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 9,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 6,
+      "mineCount": 2,
+      "consecutive": false
+     },
+     {
+      "startIdx": 7,
+      "length": 2,
+      "mineCount": 0,
+      "consecutive": true
+     },
+     {
+      "startIdx": 10,
+      "length": 5,
+      "mineCount": 0,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 10,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 9,
+      "mineCount": 4,
+      "consecutive": false
+     },
+     {
+      "startIdx": 11,
+      "length": 4,
+      "mineCount": 1,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 11,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 8,
+      "mineCount": 1,
+      "consecutive": true
+     },
+     {
+      "startIdx": 10,
+      "length": 5,
+      "mineCount": 1,
+      "consecutive": true
+     }
+    ]
+   }
+  ]
+ },
+ "classic/medium/golden-3": {
+  "orient": "pointy",
+  "totalMines": 32,
+  "minesLeft": 32,
+  "noGuessFallback": false,
+  "isGenerated": true,
+  "cells": [
+   "**20...1*2.**10",
+   "**1...012*.21.1",
+   "1211*100011..2*",
+   "21012100..0.*21",
+   "**102*1000.1210",
+   "21.2*3000.1*100",
+   ".0.*3*10..22101",
+   "...11111.**10.*",
+   "*...001*2**2001",
+   "101101322*.0000",
+   "002*11**1...110",
+   "01*201210.*2*10"
+  ],
+  "state": [
+   "-------r-------",
+   "------rr-------",
+   "-----rrrg------",
+   "g--g-rrg-------",
+   "------rrrr----g",
+   "-g---rrrr------",
+   "------rr-------",
+   "------rr-------",
+   "--------------g",
+   "---------------",
+   "--g------------",
+   "---------------"
+  ],
+  "consecutive": [
+   "cccc---ccc-cccc",
+   "ccc---cc-c-cc-c",
+   "ccccccccccc---c",
+   "cccc-ccc--c-c-c",
+   "cccccccccc-c-cc",
+   "cc--ccccc-ccccc",
+   "-c-c-ccc--c-ccc",
+   "---ccccc-cccc-c",
+   "c---cccc-cccccc",
+   "cccccc--cc-cccc",
+   "ccccccccc---ccc",
+   "ccccccccc-ccccc"
+  ],
+  "distant": [
+   [
+    7,
+    3,
+    0
+   ],
+   [
+    2,
+    10,
+    2
+   ]
+  ],
+  "lineHints": [
+   {
+    "axis": "row",
+    "index": 0,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 4,
+      "mineCount": 2,
+      "consecutive": true
+     },
+     {
+      "startIdx": 7,
+      "length": 3,
+      "mineCount": 1,
+      "consecutive": true
+     },
+     {
+      "startIdx": 11,
+      "length": 4,
+      "mineCount": 2,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 1,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 3,
+      "mineCount": 2,
+      "consecutive": true
+     },
+     {
+      "startIdx": 6,
+      "length": 4,
+      "mineCount": 1,
+      "consecutive": true
+     },
+     {
+      "startIdx": 11,
+      "length": 2,
+      "mineCount": 0,
+      "consecutive": true
+     },
+     {
+      "startIdx": 14,
+      "length": 1,
+      "mineCount": 0,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 2,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 11,
+      "mineCount": 1,
+      "consecutive": true
+     },
+     {
+      "startIdx": 13,
+      "length": 2,
+      "mineCount": 1,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 3,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 8,
+      "mineCount": 0,
+      "consecutive": true
+     },
+     {
+      "startIdx": 10,
+      "length": 1,
+      "mineCount": 0,
+      "consecutive": true
+     },
+     {
+      "startIdx": 12,
+      "length": 3,
+      "mineCount": 1,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 4,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 10,
+      "mineCount": 3,
+      "consecutive": false
+     },
+     {
+      "startIdx": 11,
+      "length": 4,
+      "mineCount": 0,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 5,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 2,
+      "mineCount": 0,
+      "consecutive": true
+     },
+     {
+      "startIdx": 3,
+      "length": 6,
+      "mineCount": 1,
+      "consecutive": true
+     },
+     {
+      "startIdx": 10,
+      "length": 5,
+      "mineCount": 1,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 6,
+    "segments": [
+     {
+      "startIdx": 1,
+      "length": 1,
+      "mineCount": 0,
+      "consecutive": true
+     },
+     {
+      "startIdx": 3,
+      "length": 5,
+      "mineCount": 2,
+      "consecutive": false
+     },
+     {
+      "startIdx": 10,
+      "length": 5,
+      "mineCount": 0,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 7,
+    "segments": [
+     {
+      "startIdx": 3,
+      "length": 5,
+      "mineCount": 0,
+      "consecutive": true
+     },
+     {
+      "startIdx": 9,
+      "length": 4,
+      "mineCount": 2,
+      "consecutive": true
+     },
+     {
+      "startIdx": 14,
+      "length": 1,
+      "mineCount": 1,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 8,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 1,
+      "mineCount": 1,
+      "consecutive": true
+     },
+     {
+      "startIdx": 4,
+      "length": 11,
+      "mineCount": 3,
+      "consecutive": false
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 9,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 10,
+      "mineCount": 1,
+      "consecutive": true
+     },
+     {
+      "startIdx": 11,
+      "length": 4,
+      "mineCount": 0,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 10,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 9,
+      "mineCount": 3,
+      "consecutive": false
+     },
+     {
+      "startIdx": 12,
+      "length": 3,
+      "mineCount": 0,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 11,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 9,
+      "mineCount": 1,
+      "consecutive": true
+     },
+     {
+      "startIdx": 10,
+      "length": 5,
+      "mineCount": 2,
+      "consecutive": false
+     }
+    ]
+   }
+  ]
+ },
+ "classic/medium/7": {
+  "orient": "pointy",
+  "totalMines": 35,
+  "minesLeft": 35,
+  "noGuessFallback": false,
+  "isGenerated": true,
+  "cells": [
+   "01*2*111111211*",
+   "23..11*3*2**222",
+   "***.112*2114*3*",
+   "....*11..01*3*2",
+   "..0.110..012111",
+   "..10110001*.210",
+   "..*11*10002***1",
+   "023111000013310",
+   "02**10000012*21",
+   "1*32112.01*23*1",
+   "0122*3**10112*2",
+   "01*3*.210001*20"
+  ],
+  "state": [
+   "---------------",
+   "-g-------------",
+   "---------rr----",
+   "---------rr---g",
+   "------g--rr----",
+   "-----rrrrr-----",
+   "------rrrrr----",
+   "-g---rrrrrr----",
+   "-----grgrrrg---",
+   "-----rr-rr-----",
+   "--------rg-----",
+   "-----------g---"
+  ],
+  "consecutive": [
+   "ccccccccccccccc",
+   "cc--ccc-c-ccc-c",
+   "ccc-cccc-cccc-c",
+   "----ccc--ccc-cc",
+   "--c-ccc--cc-ccc",
+   "--ccccccccc-ccc",
+   "--ccccccccccccc",
+   "c--cccccccc--cc",
+   "ccccccccccc-c-c",
+   "ccc-ccc-ccc--cc",
+   "cc--ccccccccccc",
+   "ccccc-ccccccccc"
+  ],
+  "distant": [
+   [
+    1,
+    1,
+    4
+   ],
+   [
+    5,
+    8,
+    4
+   ],
+   [
+    11,
+    8,
+    4
+   ]
+  ],
+  "lineHints": [
+   {
+    "axis": "row",
+    "index": 0,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 15,
+      "mineCount": 3,
+      "consecutive": false
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 1,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 2,
+      "mineCount": 0,
+      "consecutive": true
+     },
+     {
+      "startIdx": 4,
+      "length": 11,
+      "mineCount": 4,
+      "consecutive": false
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 2,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 3,
+      "mineCount": 3,
+      "consecutive": true
+     },
+     {
+      "startIdx": 4,
+      "length": 11,
+      "mineCount": 3,
+      "consecutive": false
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 3,
+    "segments": [
+     {
+      "startIdx": 4,
+      "length": 3,
+      "mineCount": 1,
+      "consecutive": true
+     },
+     {
+      "startIdx": 9,
+      "length": 6,
+      "mineCount": 2,
+      "consecutive": false
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 4,
+    "segments": [
+     {
+      "startIdx": 2,
+      "length": 1,
+      "mineCount": 0,
+      "consecutive": true
+     },
+     {
+      "startIdx": 4,
+      "length": 3,
+      "mineCount": 0,
+      "consecutive": true
+     },
+     {
+      "startIdx": 9,
+      "length": 6,
+      "mineCount": 0,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 5,
+    "segments": [
+     {
+      "startIdx": 2,
+      "length": 9,
+      "mineCount": 1,
+      "consecutive": true
+     },
+     {
+      "startIdx": 12,
+      "length": 3,
+      "mineCount": 0,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 6,
+    "segments": [
+     {
+      "startIdx": 2,
+      "length": 13,
+      "mineCount": 5,
+      "consecutive": false
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 7,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 15,
+      "mineCount": 0,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 8,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 15,
+      "mineCount": 3,
+      "consecutive": false
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 9,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 7,
+      "mineCount": 1,
+      "consecutive": true
+     },
+     {
+      "startIdx": 8,
+      "length": 7,
+      "mineCount": 2,
+      "consecutive": false
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 10,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 15,
+      "mineCount": 4,
+      "consecutive": false
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 11,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 5,
+      "mineCount": 2,
+      "consecutive": false
+     },
+     {
+      "startIdx": 6,
+      "length": 9,
+      "mineCount": 1,
+      "consecutive": true
+     }
+    ]
+   }
+  ]
+ },
+ "classic/hard/golden-1": {
+  "orient": "flat",
+  "totalMines": 76,
+  "minesLeft": 76,
+  "noGuessFallback": false,
+  "isGenerated": true,
+  "cells": [
+   "*2*10002*312*2*21*1",
+   "12210002*3*1102*222",
+   "1**30102*2111.1112*",
+   "2***2*24*412*.001*3",
+   "12*334*****2.*.112*",
+   "0012**4*42*21..*111",
+   "1202*33*213*1..*3*1",
+   "**1.*11111**3*23331",
+   "3*..1.000021.23***1",
+   "11.*...0000102*2311",
+   "013*20.10.1*2*20000",
+   "14*3101*1..24*21000",
+   "***3132211..*22*100",
+   "2.*4***312*11011111",
+   "02**34*4*211000001*",
+   "1*312**2*11*1000001"
+  ],
+  "state": [
+   "------g--g---------",
+   "------------g-----g",
+   "-------------------",
+   "------------------g",
+   "-------------------",
+   "-------------------",
+   "-------------------",
+   "-----grggr---------",
+   "------rrrrrr--g----",
+   "-------rrrrr-------",
+   "-------rr-r----g---",
+   "--------r-----g---g",
+   "-------------------",
+   "---------g---------",
+   "-----------g-------",
+   "g------------------"
+  ],
+  "consecutive": [
+   "ccccccccc-c-ccc-ccc",
+   "cc-cccccc-cccc-c---",
+   "ccccccccccccc-ccc-c",
+   "cccc-cccccc-c-ccccc",
+   "ccc---cccccc-c-cccc",
+   "cccccc-cccc-c--cccc",
+   "cccccc-ccc-cc--c-cc",
+   "ccc-ccccccccccc---c",
+   "cc--c-cccccc---cccc",
+   "cc-c---cccccc-ccccc",
+   "cccccc-cc-cc-c-cccc",
+   "ccccccccc--c-cccccc",
+   "ccc-cc--cc--cc-cccc",
+   "c-c-ccc-c-ccccccccc",
+   "c-cc-cc-ccccccccccc",
+   "cc-c-cccccccccccccc"
+  ],
+  "distant": [
+   [
+    12,
+    1,
+    4
+   ],
+   [
+    18,
+    3,
+    3
+   ],
+   [
+    8,
+    7,
+    3
+   ],
+   [
+    15,
+    10,
+    5
+   ],
+   [
+    9,
+    13,
+    3
+   ]
+  ],
+  "lineHints": [
+   {
+    "axis": "col",
+    "index": 0,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 16,
+      "mineCount": 3,
+      "consecutive": false
+     }
+    ]
+   },
+   {
+    "axis": "col",
+    "index": 1,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 13,
+      "mineCount": 5,
+      "consecutive": false
+     },
+     {
+      "startIdx": 14,
+      "length": 2,
+      "mineCount": 1,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "col",
+    "index": 2,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 8,
+      "mineCount": 4,
+      "consecutive": false
+     },
+     {
+      "startIdx": 10,
+      "length": 6,
+      "mineCount": 4,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "col",
+    "index": 3,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 7,
+      "mineCount": 1,
+      "consecutive": true
+     },
+     {
+      "startIdx": 9,
+      "length": 7,
+      "mineCount": 3,
+      "consecutive": false
+     }
+    ]
+   },
+   {
+    "axis": "col",
+    "index": 4,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 9,
+      "mineCount": 3,
+      "consecutive": true
+     },
+     {
+      "startIdx": 10,
+      "length": 6,
+      "mineCount": 1,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "col",
+    "index": 5,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 8,
+      "mineCount": 2,
+      "consecutive": false
+     },
+     {
+      "startIdx": 10,
+      "length": 6,
+      "mineCount": 2,
+      "consecutive": false
+     }
+    ]
+   },
+   {
+    "axis": "col",
+    "index": 6,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 9,
+      "mineCount": 1,
+      "consecutive": true
+     },
+     {
+      "startIdx": 11,
+      "length": 5,
+      "mineCount": 3,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "col",
+    "index": 7,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 16,
+      "mineCount": 4,
+      "consecutive": false
+     }
+    ]
+   },
+   {
+    "axis": "col",
+    "index": 8,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 16,
+      "mineCount": 7,
+      "consecutive": false
+     }
+    ]
+   },
+   {
+    "axis": "col",
+    "index": 9,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 10,
+      "mineCount": 1,
+      "consecutive": true
+     },
+     {
+      "startIdx": 12,
+      "length": 4,
+      "mineCount": 0,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "col",
+    "index": 10,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 11,
+      "mineCount": 4,
+      "consecutive": false
+     },
+     {
+      "startIdx": 13,
+      "length": 3,
+      "mineCount": 1,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "col",
+    "index": 11,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 12,
+      "mineCount": 3,
+      "consecutive": false
+     },
+     {
+      "startIdx": 13,
+      "length": 3,
+      "mineCount": 1,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "col",
+    "index": 12,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 4,
+      "mineCount": 2,
+      "consecutive": false
+     },
+     {
+      "startIdx": 5,
+      "length": 3,
+      "mineCount": 0,
+      "consecutive": true
+     },
+     {
+      "startIdx": 9,
+      "length": 7,
+      "mineCount": 1,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "col",
+    "index": 13,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 2,
+      "mineCount": 0,
+      "consecutive": true
+     },
+     {
+      "startIdx": 4,
+      "length": 1,
+      "mineCount": 1,
+      "consecutive": true
+     },
+     {
+      "startIdx": 7,
+      "length": 9,
+      "mineCount": 3,
+      "consecutive": false
+     }
+    ]
+   },
+   {
+    "axis": "col",
+    "index": 14,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 4,
+      "mineCount": 1,
+      "consecutive": true
+     },
+     {
+      "startIdx": 7,
+      "length": 9,
+      "mineCount": 1,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "col",
+    "index": 15,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 16,
+      "mineCount": 5,
+      "consecutive": false
+     }
+    ]
+   },
+   {
+    "axis": "col",
+    "index": 16,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 16,
+      "mineCount": 1,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "col",
+    "index": 17,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 16,
+      "mineCount": 4,
+      "consecutive": false
+     }
+    ]
+   },
+   {
+    "axis": "col",
+    "index": 18,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 16,
+      "mineCount": 3,
+      "consecutive": false
+     }
+    ]
+   }
+  ]
+ },
+ "classic/hard/golden-2": {
+  "orient": "pointy",
+  "totalMines": 72,
+  "minesLeft": 72,
+  "noGuessFallback": false,
+  "isGenerated": true,
+  "cells": [
+   "121000001*2**2*1000",
+   "**10000011121231000",
+   "**321001210012**212",
+   "*3**201**...*23*2**",
+   "1223*113*3....1.113",
+   "2*...1*34*...*2...*",
+   "*2...012**2.02*2.1*",
+   "102*10122112113*211",
+   "0.2*201*101**21**21",
+   "..*3211210.**1133*1",
+   "..13**11*20121.2*21",
+   "...**302*31111*2100",
+   "....3*103**2*122111",
+   ".*212311*42111*2*4*",
+   "*22*3**112*221123**",
+   "1012*3.0012**11*3*2"
+  ],
+  "state": [
+   "------g--------g---",
+   "-------------------",
+   "---g--------g------",
+   "-------------------",
+   "--g-----------g----",
+   "-------------------",
+   "-------------------",
+   "--------rrg-g-----g",
+   "--------rrr--------",
+   "--------rr------g--",
+   "---------rrr-------",
+   "---------rr--g-----",
+   "--------------g----",
+   "-------------------",
+   "-------------------",
+   "g--g---------------"
+  ],
+  "consecutive": [
+   "ccccccccccccccccccc",
+   "ccccccccccccc--cccc",
+   "cc-cccccccccc-ccccc",
+   "c-ccccccc---c-cc-cc",
+   "c--cccc-cc----c-ccc",
+   "-c---cc--c---cc---c",
+   "c----cc-ccc-ccc--cc",
+   "ccccccc-cccccc-cccc",
+   "c-ccccccccccccccc-c",
+   "--c-ccc-cc-cccc--cc",
+   "--c-cccccccccc--c-c",
+   "---cccccccccccc-ccc",
+   "----ccccccc-cc--ccc",
+   "-c-c--ccc--cccc-ccc",
+   "cc-c-cccc-c-ccc--cc",
+   "ccc-cc-ccc-cccccccc"
+  ],
+  "distant": [
+   [
+    6,
+    0,
+    0
+   ],
+   [
+    12,
+    2,
+    4
+   ],
+   [
+    18,
+    7,
+    3
+   ],
+   [
+    3,
+    15,
+    3
+   ]
+  ],
+  "lineHints": [
+   {
+    "axis": "row",
+    "index": 0,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 19,
+      "mineCount": 4,
+      "consecutive": false
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 1,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 19,
+      "mineCount": 2,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 2,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 19,
+      "mineCount": 4,
+      "consecutive": false
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 3,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 9,
+      "mineCount": 5,
+      "consecutive": false
+     },
+     {
+      "startIdx": 12,
+      "length": 7,
+      "mineCount": 4,
+      "consecutive": false
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 4,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 10,
+      "mineCount": 2,
+      "consecutive": false
+     },
+     {
+      "startIdx": 14,
+      "length": 1,
+      "mineCount": 0,
+      "consecutive": true
+     },
+     {
+      "startIdx": 16,
+      "length": 3,
+      "mineCount": 0,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 5,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 2,
+      "mineCount": 1,
+      "consecutive": true
+     },
+     {
+      "startIdx": 5,
+      "length": 5,
+      "mineCount": 2,
+      "consecutive": false
+     },
+     {
+      "startIdx": 13,
+      "length": 2,
+      "mineCount": 1,
+      "consecutive": true
+     },
+     {
+      "startIdx": 18,
+      "length": 1,
+      "mineCount": 1,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 6,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 2,
+      "mineCount": 1,
+      "consecutive": true
+     },
+     {
+      "startIdx": 5,
+      "length": 6,
+      "mineCount": 2,
+      "consecutive": true
+     },
+     {
+      "startIdx": 12,
+      "length": 4,
+      "mineCount": 1,
+      "consecutive": true
+     },
+     {
+      "startIdx": 17,
+      "length": 2,
+      "mineCount": 1,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 7,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 19,
+      "mineCount": 2,
+      "consecutive": false
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 8,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 1,
+      "mineCount": 0,
+      "consecutive": true
+     },
+     {
+      "startIdx": 2,
+      "length": 17,
+      "mineCount": 6,
+      "consecutive": false
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 9,
+    "segments": [
+     {
+      "startIdx": 2,
+      "length": 8,
+      "mineCount": 1,
+      "consecutive": true
+     },
+     {
+      "startIdx": 11,
+      "length": 8,
+      "mineCount": 3,
+      "consecutive": false
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 10,
+    "segments": [
+     {
+      "startIdx": 2,
+      "length": 12,
+      "mineCount": 3,
+      "consecutive": false
+     },
+     {
+      "startIdx": 15,
+      "length": 4,
+      "mineCount": 1,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 11,
+    "segments": [
+     {
+      "startIdx": 3,
+      "length": 16,
+      "mineCount": 4,
+      "consecutive": false
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 12,
+    "segments": [
+     {
+      "startIdx": 4,
+      "length": 15,
+      "mineCount": 4,
+      "consecutive": false
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 13,
+    "segments": [
+     {
+      "startIdx": 1,
+      "length": 18,
+      "mineCount": 5,
+      "consecutive": false
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 14,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 19,
+      "mineCount": 7,
+      "consecutive": false
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 15,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 6,
+      "mineCount": 1,
+      "consecutive": true
+     },
+     {
+      "startIdx": 7,
+      "length": 12,
+      "mineCount": 4,
+      "consecutive": false
+     }
+    ]
+   }
+  ]
+ },
+ "classic/hard/golden-3": {
+  "orient": "pointy",
+  "totalMines": 71,
+  "minesLeft": 71,
+  "noGuessFallback": false,
+  "isGenerated": true,
+  "cells": [
+   "00000...012**221.10",
+   "00001...2*222**3*21",
+   "12113**.2*200122*5*",
+   "**2**412*3100013**3",
+   "*43.3*22*3*2111*3**",
+   "2**12*3*33*2*1124**",
+   "012103*22*223201***",
+   "011.1*20111**222221",
+   "01*....1101222**221",
+   "011...1*23*...*3**1",
+   "121....13***.*32231",
+   "**1.01.1*4...3*3*10",
+   "121012*..2*.*3**210",
+   "0001*21.01...*32100",
+   "110022..01210.11*20",
+   "*101*..01**10002*10"
+  ],
+  "state": [
+   "------------------g",
+   "-----------------g-",
+   "--------------g----",
+   "------------------g",
+   "--g---g--g---------",
+   "-------------------",
+   "-------------g-----",
+   "--------rr---------",
+   "g-------rrr--------",
+   "g-------rr---------",
+   "----------------g--",
+   "-------------------",
+   "-------------------",
+   "-------------------",
+   "--------g---g------",
+   "-----------g-------"
+  ],
+  "consecutive": [
+   "ccccc---cc-cc-cc-cc",
+   "ccccc---cc-c-cc-c-c",
+   "ccccccc-ccccccc-ccc",
+   "cc-cccccc-ccccc-ccc",
+   "c---ccccc-cccccc-cc",
+   "-ccccc-c--c-ccc-ccc",
+   "ccccccc--c----ccccc",
+   "ccc-ccccccccc-c-ccc",
+   "ccc----cccc-c-cc-cc",
+   "ccc---cc-cc---c-ccc",
+   "ccc----c-ccc-c----c",
+   "ccc-cc-ccc----c-ccc",
+   "ccccc-c---c-cccc-cc",
+   "ccccc-c-cc---cc-ccc",
+   "cccc----ccccc-ccccc",
+   "ccccc--cccccccccccc"
+  ],
+  "distant": [
+   [
+    18,
+    3,
+    7
+   ],
+   [
+    6,
+    4,
+    8
+   ],
+   [
+    9,
+    4,
+    7
+   ],
+   [
+    13,
+    6,
+    4
+   ]
+  ],
+  "lineHints": [
+   {
+    "axis": "row",
+    "index": 0,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 5,
+      "mineCount": 0,
+      "consecutive": true
+     },
+     {
+      "startIdx": 8,
+      "length": 8,
+      "mineCount": 2,
+      "consecutive": true
+     },
+     {
+      "startIdx": 17,
+      "length": 2,
+      "mineCount": 0,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 1,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 5,
+      "mineCount": 0,
+      "consecutive": true
+     },
+     {
+      "startIdx": 8,
+      "length": 11,
+      "mineCount": 4,
+      "consecutive": false
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 2,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 7,
+      "mineCount": 2,
+      "consecutive": true
+     },
+     {
+      "startIdx": 8,
+      "length": 11,
+      "mineCount": 3,
+      "consecutive": false
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 3,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 19,
+      "mineCount": 7,
+      "consecutive": false
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 4,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 3,
+      "mineCount": 1,
+      "consecutive": true
+     },
+     {
+      "startIdx": 4,
+      "length": 15,
+      "mineCount": 6,
+      "consecutive": false
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 5,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 19,
+      "mineCount": 8,
+      "consecutive": false
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 6,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 19,
+      "mineCount": 5,
+      "consecutive": false
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 7,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 3,
+      "mineCount": 0,
+      "consecutive": true
+     },
+     {
+      "startIdx": 4,
+      "length": 15,
+      "mineCount": 3,
+      "consecutive": false
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 8,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 3,
+      "mineCount": 1,
+      "consecutive": true
+     },
+     {
+      "startIdx": 7,
+      "length": 12,
+      "mineCount": 2,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 9,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 3,
+      "mineCount": 0,
+      "consecutive": true
+     },
+     {
+      "startIdx": 6,
+      "length": 5,
+      "mineCount": 2,
+      "consecutive": false
+     },
+     {
+      "startIdx": 14,
+      "length": 5,
+      "mineCount": 3,
+      "consecutive": false
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 10,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 3,
+      "mineCount": 0,
+      "consecutive": true
+     },
+     {
+      "startIdx": 7,
+      "length": 5,
+      "mineCount": 3,
+      "consecutive": true
+     },
+     {
+      "startIdx": 13,
+      "length": 6,
+      "mineCount": 1,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 11,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 3,
+      "mineCount": 2,
+      "consecutive": true
+     },
+     {
+      "startIdx": 4,
+      "length": 2,
+      "mineCount": 0,
+      "consecutive": true
+     },
+     {
+      "startIdx": 7,
+      "length": 3,
+      "mineCount": 1,
+      "consecutive": true
+     },
+     {
+      "startIdx": 13,
+      "length": 6,
+      "mineCount": 2,
+      "consecutive": false
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 12,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 7,
+      "mineCount": 1,
+      "consecutive": true
+     },
+     {
+      "startIdx": 9,
+      "length": 2,
+      "mineCount": 1,
+      "consecutive": true
+     },
+     {
+      "startIdx": 12,
+      "length": 7,
+      "mineCount": 3,
+      "consecutive": false
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 13,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 7,
+      "mineCount": 1,
+      "consecutive": true
+     },
+     {
+      "startIdx": 8,
+      "length": 2,
+      "mineCount": 0,
+      "consecutive": true
+     },
+     {
+      "startIdx": 13,
+      "length": 6,
+      "mineCount": 1,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 14,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 6,
+      "mineCount": 0,
+      "consecutive": true
+     },
+     {
+      "startIdx": 8,
+      "length": 5,
+      "mineCount": 0,
+      "consecutive": true
+     },
+     {
+      "startIdx": 14,
+      "length": 5,
+      "mineCount": 1,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 15,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 5,
+      "mineCount": 2,
+      "consecutive": false
+     },
+     {
+      "startIdx": 7,
+      "length": 12,
+      "mineCount": 3,
+      "consecutive": false
+     }
+    ]
+   }
+  ]
+ },
+ "classic/hard/7": {
+  "orient": "pointy",
+  "totalMines": 71,
+  "minesLeft": 71,
+  "noGuessFallback": false,
+  "isGenerated": true,
+  "cells": [
+   "**1121000000002*201",
+   "321**112210012**21*",
+   "1*33*32***.12*23*11",
+   "3**22*3**.1*2....00",
+   "2*4112112.01.0....2",
+   "**11*1110....2.02**",
+   "1210122*11*..**22*3",
+   "2...1*21011013*2*20",
+   "**....1110001111.11",
+   "33...12*1122*31012*",
+   "1**.1*2*31**3**12*2",
+   "132...2*23*22311*20",
+   "01*2**223*3..*21220",
+   "111123*3*3*.23*2*31",
+   "*10001**2....*312**",
+   "100002*200002*102*2"
+  ],
+  "state": [
+   "-------------------",
+   "-------------------",
+   "g------------------",
+   "----------g--------",
+   "g------------------",
+   "-------------------",
+   "--------gr-----g---",
+   "------grrrrrr------",
+   "--------rrrrg------",
+   "--------rrrr---g-g-",
+   "-------------------",
+   "-------------------",
+   "---g----g----------",
+   "---g---------------",
+   "-g-----------------",
+   "-----------g-------"
+  ],
+  "consecutive": [
+   "ccccccccccccccccccc",
+   "--ccccccccccc-ccccc",
+   "ccc-c--ccc-c-c-cccc",
+   "ccc--c-cc-cc-----cc",
+   "ccccc-ccc-cc-c----c",
+   "ccccccccc----c-cccc",
+   "ccccc--cccc--cccccc",
+   "c---cc-cccccccc-ccc",
+   "cc----cccccccccc-cc",
+   "-c---cccccc-ccccc-c",
+   "ccc-cc-ccccc-ccccc-",
+   "c-----cc--cc--ccccc",
+   "ccc-cc---c---c-c--c",
+   "ccccc-c-ccc-c-c-ccc",
+   "cccccccc-----c-cccc",
+   "ccccccccccccccccccc"
+  ],
+  "distant": [
+   [
+    6,
+    7,
+    3
+   ],
+   [
+    15,
+    9,
+    5
+   ],
+   [
+    17,
+    9,
+    4
+   ],
+   [
+    11,
+    15,
+    3
+   ]
+  ],
+  "lineHints": [
+   {
+    "axis": "row",
+    "index": 0,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 19,
+      "mineCount": 3,
+      "consecutive": false
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 1,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 19,
+      "mineCount": 5,
+      "consecutive": false
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 2,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 10,
+      "mineCount": 5,
+      "consecutive": false
+     },
+     {
+      "startIdx": 11,
+      "length": 8,
+      "mineCount": 2,
+      "consecutive": false
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 3,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 9,
+      "mineCount": 5,
+      "consecutive": false
+     },
+     {
+      "startIdx": 10,
+      "length": 3,
+      "mineCount": 1,
+      "consecutive": true
+     },
+     {
+      "startIdx": 17,
+      "length": 2,
+      "mineCount": 0,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 4,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 9,
+      "mineCount": 1,
+      "consecutive": true
+     },
+     {
+      "startIdx": 10,
+      "length": 2,
+      "mineCount": 0,
+      "consecutive": true
+     },
+     {
+      "startIdx": 13,
+      "length": 1,
+      "mineCount": 0,
+      "consecutive": true
+     },
+     {
+      "startIdx": 18,
+      "length": 1,
+      "mineCount": 0,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 5,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 9,
+      "mineCount": 3,
+      "consecutive": false
+     },
+     {
+      "startIdx": 13,
+      "length": 1,
+      "mineCount": 0,
+      "consecutive": true
+     },
+     {
+      "startIdx": 15,
+      "length": 4,
+      "mineCount": 2,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 6,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 11,
+      "mineCount": 2,
+      "consecutive": false
+     },
+     {
+      "startIdx": 13,
+      "length": 6,
+      "mineCount": 3,
+      "consecutive": false
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 7,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 1,
+      "mineCount": 0,
+      "consecutive": true
+     },
+     {
+      "startIdx": 4,
+      "length": 15,
+      "mineCount": 3,
+      "consecutive": false
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 8,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 2,
+      "mineCount": 2,
+      "consecutive": true
+     },
+     {
+      "startIdx": 6,
+      "length": 10,
+      "mineCount": 0,
+      "consecutive": true
+     },
+     {
+      "startIdx": 17,
+      "length": 2,
+      "mineCount": 0,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 9,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 2,
+      "mineCount": 0,
+      "consecutive": true
+     },
+     {
+      "startIdx": 5,
+      "length": 14,
+      "mineCount": 3,
+      "consecutive": false
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 10,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 3,
+      "mineCount": 2,
+      "consecutive": true
+     },
+     {
+      "startIdx": 4,
+      "length": 15,
+      "mineCount": 7,
+      "consecutive": false
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 11,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 3,
+      "mineCount": 0,
+      "consecutive": true
+     },
+     {
+      "startIdx": 6,
+      "length": 13,
+      "mineCount": 3,
+      "consecutive": false
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 12,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 11,
+      "mineCount": 4,
+      "consecutive": false
+     },
+     {
+      "startIdx": 13,
+      "length": 6,
+      "mineCount": 1,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 13,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 11,
+      "mineCount": 3,
+      "consecutive": false
+     },
+     {
+      "startIdx": 12,
+      "length": 7,
+      "mineCount": 2,
+      "consecutive": false
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 14,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 9,
+      "mineCount": 3,
+      "consecutive": false
+     },
+     {
+      "startIdx": 13,
+      "length": 6,
+      "mineCount": 3,
+      "consecutive": false
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 15,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 19,
+      "mineCount": 3,
+      "consecutive": false
+     }
+    ]
+   }
+  ]
+ },
+ "noguess-off/medium/golden-1": {
+  "orient": "flat",
+  "totalMines": 36,
+  "minesLeft": 36,
+  "noGuessFallback": false,
+  "isGenerated": true,
+  "cells": [
+   "0000012*22**2*1",
+   "01110.*3*34*31.",
+   "01*11*202**2110",
+   "01211111222.1*1",
+   "02*10101*20..11",
+   "1*322*102*1..10",
+   "23*2**2011.11*2",
+   "*21133210..*2.*",
+   "2*11*3*2..2210.",
+   "2*201.*102*101.",
+   "111101111*201*2",
+   "001*2*2*211012*"
+  ],
+  "state": [
+   "---------------",
+   "---------------",
+   "---------------",
+   "---------------",
+   "-------r-------",
+   "------rrr------",
+   "------rrrr-----",
+   "------rrr------",
+   "---------------",
+   "---------------",
+   "---------------",
+   "---------------"
+  ],
+  "consecutive": [
+   "ccccccccc-ccccc",
+   "ccccc-ccc-cc-c-",
+   "cccccccc-cccccc",
+   "cc-ccccc--c-ccc",
+   "c-ccccccc-c--cc",
+   "cc--cccc-cc--cc",
+   "--c-cccccc-cccc",
+   "c-cc---cc--c--c",
+   "-cccc-cc--c-cc-",
+   "ccccc-ccc-cccc-",
+   "cccccccccc-cccc",
+   "cccccccc-cccccc"
+  ],
+  "distant": [],
+  "lineHints": [
+   {
+    "axis": "col",
+    "index": 0,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 12,
+      "mineCount": 1,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "col",
+    "index": 1,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 12,
+      "mineCount": 3,
+      "consecutive": false
+     }
+    ]
+   },
+   {
+    "axis": "col",
+    "index": 2,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 12,
+      "mineCount": 3,
+      "consecutive": false
+     }
+    ]
+   },
+   {
+    "axis": "col",
+    "index": 3,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 12,
+      "mineCount": 1,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "col",
+    "index": 4,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 12,
+      "mineCount": 2,
+      "consecutive": false
+     }
+    ]
+   },
+   {
+    "axis": "col",
+    "index": 5,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 1,
+      "mineCount": 0,
+      "consecutive": true
+     },
+     {
+      "startIdx": 2,
+      "length": 7,
+      "mineCount": 3,
+      "consecutive": false
+     },
+     {
+      "startIdx": 10,
+      "length": 2,
+      "mineCount": 1,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "col",
+    "index": 6,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 12,
+      "mineCount": 3,
+      "consecutive": false
+     }
+    ]
+   },
+   {
+    "axis": "col",
+    "index": 7,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 12,
+      "mineCount": 2,
+      "consecutive": false
+     }
+    ]
+   },
+   {
+    "axis": "col",
+    "index": 8,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 8,
+      "mineCount": 2,
+      "consecutive": false
+     },
+     {
+      "startIdx": 9,
+      "length": 3,
+      "mineCount": 0,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "col",
+    "index": 9,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 7,
+      "mineCount": 2,
+      "consecutive": false
+     },
+     {
+      "startIdx": 9,
+      "length": 3,
+      "mineCount": 1,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "col",
+    "index": 10,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 6,
+      "mineCount": 2,
+      "consecutive": false
+     },
+     {
+      "startIdx": 8,
+      "length": 4,
+      "mineCount": 1,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "col",
+    "index": 11,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 3,
+      "mineCount": 2,
+      "consecutive": true
+     },
+     {
+      "startIdx": 6,
+      "length": 6,
+      "mineCount": 1,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "col",
+    "index": 12,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 4,
+      "mineCount": 0,
+      "consecutive": true
+     },
+     {
+      "startIdx": 6,
+      "length": 6,
+      "mineCount": 0,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "col",
+    "index": 13,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 7,
+      "mineCount": 3,
+      "consecutive": false
+     },
+     {
+      "startIdx": 8,
+      "length": 4,
+      "mineCount": 1,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "col",
+    "index": 14,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 1,
+      "mineCount": 0,
+      "consecutive": true
+     },
+     {
+      "startIdx": 2,
+      "length": 6,
+      "mineCount": 1,
+      "consecutive": true
+     },
+     {
+      "startIdx": 10,
+      "length": 2,
+      "mineCount": 1,
+      "consecutive": true
+     }
+    ]
+   }
+  ]
+ },
+ "flat/easy/golden-1": {
+  "orient": "flat",
+  "totalMines": 14,
+  "minesLeft": 14,
+  "noGuessFallback": false,
+  "isGenerated": true,
+  "cells": [
+   "*2*2*1..000",
+   "21101..1010",
+   "*...11.*2*1",
+   "1..1*12*311",
+   "00011011100",
+   "001*11..1.0",
+   "00112*1.*..",
+   "000112..2*1",
+   "001*11*1.11"
+  ],
+  "state": [
+   "-g---------",
+   "-------g---",
+   "-----------",
+   "---g-r-----",
+   "----rrr----",
+   "----rr-----",
+   "-----------",
+   "----------g",
+   "-----------"
+  ],
+  "consecutive": [
+   "cccccc--ccc",
+   "ccccc--cccc",
+   "c---cc-c-cc",
+   "c--ccccc-cc",
+   "ccccccccccc",
+   "cccccc--c-c",
+   "cccc-cc-c--",
+   "cccccc--ccc",
+   "cccccccc-cc"
+  ],
+  "distant": [
+   [
+    10,
+    7,
+    2
+   ]
+  ],
+  "lineHints": [
+   {
+    "axis": "col",
+    "index": 0,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 9,
+      "mineCount": 2,
+      "consecutive": false
+     }
+    ]
+   },
+   {
+    "axis": "col",
+    "index": 1,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 2,
+      "mineCount": 0,
+      "consecutive": true
+     },
+     {
+      "startIdx": 4,
+      "length": 5,
+      "mineCount": 0,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "col",
+    "index": 2,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 2,
+      "mineCount": 1,
+      "consecutive": true
+     },
+     {
+      "startIdx": 4,
+      "length": 5,
+      "mineCount": 0,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "col",
+    "index": 3,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 2,
+      "mineCount": 0,
+      "consecutive": true
+     },
+     {
+      "startIdx": 3,
+      "length": 6,
+      "mineCount": 2,
+      "consecutive": false
+     }
+    ]
+   },
+   {
+    "axis": "col",
+    "index": 4,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 9,
+      "mineCount": 2,
+      "consecutive": false
+     }
+    ]
+   },
+   {
+    "axis": "col",
+    "index": 5,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 1,
+      "mineCount": 0,
+      "consecutive": true
+     },
+     {
+      "startIdx": 2,
+      "length": 7,
+      "mineCount": 1,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "col",
+    "index": 6,
+    "segments": [
+     {
+      "startIdx": 3,
+      "length": 2,
+      "mineCount": 0,
+      "consecutive": true
+     },
+     {
+      "startIdx": 6,
+      "length": 1,
+      "mineCount": 0,
+      "consecutive": true
+     },
+     {
+      "startIdx": 8,
+      "length": 1,
+      "mineCount": 1,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "col",
+    "index": 7,
+    "segments": [
+     {
+      "startIdx": 1,
+      "length": 4,
+      "mineCount": 2,
+      "consecutive": true
+     },
+     {
+      "startIdx": 8,
+      "length": 1,
+      "mineCount": 0,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "col",
+    "index": 8,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 8,
+      "mineCount": 1,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "col",
+    "index": 9,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 5,
+      "mineCount": 1,
+      "consecutive": true
+     },
+     {
+      "startIdx": 7,
+      "length": 2,
+      "mineCount": 1,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "col",
+    "index": 10,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 6,
+      "mineCount": 0,
+      "consecutive": true
+     },
+     {
+      "startIdx": 7,
+      "length": 2,
+      "mineCount": 0,
+      "consecutive": true
+     }
+    ]
+   }
+  ]
+ },
+ "pointy-symmetry/medium/golden-2": {
+  "orient": "pointy",
+  "totalMines": 29,
+  "minesLeft": 29,
+  "noGuessFallback": false,
+  "isGenerated": true,
+  "cells": [
+   "11001*4**3*2001",
+   "*2002**5*3*112*",
+   "**10013*32111*3",
+   "*3110012*21112*",
+   "2*.*10002*3*.01",
+   "1...000012*...0",
+   "0....10000....1",
+   "000.*112210.01*",
+   "...0.11***.0...",
+   "...0...2...0...",
+   "..00..001..01..",
+   "0000..01*..1*10"
+  ],
+  "state": [
+   "---------------",
+   "---------------",
+   "-----rr--g-----",
+   "----grrr-------",
+   "----rrrrr-----g",
+   "----rrrrrr-----",
+   "-----rrrrr-----",
+   "-----rrrrr-----",
+   "---------------",
+   "---------------",
+   "-----------g---",
+   "--g--------g--g"
+  ],
+  "consecutive": [
+   "ccccccccccccccc",
+   "ccccccccc-ccc-c",
+   "cccccccc--cccc-",
+   "ccccccc-ccccc-c",
+   "cc-ccccccc-c-cc",
+   "c---ccccc-c---c",
+   "c----ccccc----c",
+   "ccc-ccccccc-ccc",
+   "---c-ccccc-c---",
+   "---c---c---c---",
+   "--cc--ccc--cc--",
+   "cccc--ccc--cccc"
+  ],
+  "distant": [
+   [
+    4,
+    3,
+    2
+   ],
+   [
+    11,
+    10,
+    1
+   ]
+  ],
+  "lineHints": [
+   {
+    "axis": "row",
+    "index": 0,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 15,
+      "mineCount": 4,
+      "consecutive": false
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 1,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 15,
+      "mineCount": 6,
+      "consecutive": false
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 2,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 15,
+      "mineCount": 4,
+      "consecutive": false
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 3,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 15,
+      "mineCount": 3,
+      "consecutive": false
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 4,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 2,
+      "mineCount": 1,
+      "consecutive": true
+     },
+     {
+      "startIdx": 3,
+      "length": 9,
+      "mineCount": 3,
+      "consecutive": false
+     },
+     {
+      "startIdx": 13,
+      "length": 2,
+      "mineCount": 0,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 5,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 1,
+      "mineCount": 0,
+      "consecutive": true
+     },
+     {
+      "startIdx": 4,
+      "length": 7,
+      "mineCount": 1,
+      "consecutive": true
+     },
+     {
+      "startIdx": 14,
+      "length": 1,
+      "mineCount": 0,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 6,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 1,
+      "mineCount": 0,
+      "consecutive": true
+     },
+     {
+      "startIdx": 5,
+      "length": 5,
+      "mineCount": 0,
+      "consecutive": true
+     },
+     {
+      "startIdx": 14,
+      "length": 1,
+      "mineCount": 0,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 7,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 3,
+      "mineCount": 0,
+      "consecutive": true
+     },
+     {
+      "startIdx": 4,
+      "length": 7,
+      "mineCount": 1,
+      "consecutive": true
+     },
+     {
+      "startIdx": 12,
+      "length": 3,
+      "mineCount": 1,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 8,
+    "segments": [
+     {
+      "startIdx": 3,
+      "length": 1,
+      "mineCount": 0,
+      "consecutive": true
+     },
+     {
+      "startIdx": 5,
+      "length": 5,
+      "mineCount": 3,
+      "consecutive": true
+     },
+     {
+      "startIdx": 11,
+      "length": 1,
+      "mineCount": 0,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 9,
+    "segments": [
+     {
+      "startIdx": 3,
+      "length": 1,
+      "mineCount": 0,
+      "consecutive": true
+     },
+     {
+      "startIdx": 7,
+      "length": 1,
+      "mineCount": 0,
+      "consecutive": true
+     },
+     {
+      "startIdx": 11,
+      "length": 1,
+      "mineCount": 0,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 10,
+    "segments": [
+     {
+      "startIdx": 2,
+      "length": 2,
+      "mineCount": 0,
+      "consecutive": true
+     },
+     {
+      "startIdx": 6,
+      "length": 3,
+      "mineCount": 0,
+      "consecutive": true
+     },
+     {
+      "startIdx": 11,
+      "length": 2,
+      "mineCount": 0,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "row",
+    "index": 11,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 4,
+      "mineCount": 0,
+      "consecutive": true
+     },
+     {
+      "startIdx": 6,
+      "length": 3,
+      "mineCount": 1,
+      "consecutive": true
+     },
+     {
+      "startIdx": 11,
+      "length": 4,
+      "mineCount": 1,
+      "consecutive": true
+     }
+    ]
+   }
+  ]
+ },
+ "no-distant/easy/golden-1": {
+  "orient": "flat",
+  "totalMines": 14,
+  "minesLeft": 14,
+  "noGuessFallback": false,
+  "isGenerated": true,
+  "cells": [
+   "*22*..1*110",
+   "12*4.1..2*1",
+   "01*2*10.111",
+   "01211000010",
+   "01*100001*1",
+   "..10010011.",
+   "..011*210..",
+   "..1*34*100.",
+   "...2**200.."
+  ],
+  "state": [
+   "-----------",
+   "-----r-----",
+   "-----rr----",
+   "---rrrrrg--",
+   "---rrrrrr--",
+   "--rrrrrrg--",
+   "--rrr-rrg--",
+   "--r--------",
+   "-------g---"
+  ],
+  "consecutive": [
+   "c-cc--ccccc",
+   "cccc-c---cc",
+   "ccc-ccc-ccc",
+   "cc-cccccccc",
+   "ccccccccccc",
+   "--cccccccc-",
+   "--ccccccc--",
+   "--cc--cccc-",
+   "---ccc-cc--"
+  ],
+  "distant": [],
+  "lineHints": [
+   {
+    "axis": "col",
+    "index": 0,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 5,
+      "mineCount": 1,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "col",
+    "index": 1,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 5,
+      "mineCount": 0,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "col",
+    "index": 2,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 8,
+      "mineCount": 3,
+      "consecutive": false
+     }
+    ]
+   },
+   {
+    "axis": "col",
+    "index": 3,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 9,
+      "mineCount": 2,
+      "consecutive": false
+     }
+    ]
+   },
+   {
+    "axis": "col",
+    "index": 4,
+    "segments": [
+     {
+      "startIdx": 2,
+      "length": 7,
+      "mineCount": 2,
+      "consecutive": false
+     }
+    ]
+   },
+   {
+    "axis": "col",
+    "index": 5,
+    "segments": [
+     {
+      "startIdx": 1,
+      "length": 8,
+      "mineCount": 2,
+      "consecutive": false
+     }
+    ]
+   },
+   {
+    "axis": "col",
+    "index": 6,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 1,
+      "mineCount": 0,
+      "consecutive": true
+     },
+     {
+      "startIdx": 2,
+      "length": 7,
+      "mineCount": 1,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "col",
+    "index": 7,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 1,
+      "mineCount": 1,
+      "consecutive": true
+     },
+     {
+      "startIdx": 3,
+      "length": 6,
+      "mineCount": 0,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "col",
+    "index": 8,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 9,
+      "mineCount": 0,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "col",
+    "index": 9,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 6,
+      "mineCount": 2,
+      "consecutive": false
+     },
+     {
+      "startIdx": 7,
+      "length": 1,
+      "mineCount": 0,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "col",
+    "index": 10,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 5,
+      "mineCount": 0,
+      "consecutive": true
+     }
+    ]
+   }
+  ]
+ },
+ "nextlevel/easy/level-2": {
+  "orient": "flat",
+  "totalMines": 14,
+  "minesLeft": 14,
+  "noGuessFallback": false,
+  "isGenerated": true,
+  "cells": [
+   "0001*2*1010",
+   "0001101..*.",
+   "001*2101...",
+   "0.12*.01**1",
+   "00001..24*2",
+   "0000..*3*.1",
+   "011102*11.0",
+   "02*11*200..",
+   "1*201110..."
+  ],
+  "state": [
+   "---g-------",
+   "-----------",
+   "--g--------",
+   "g-rr-------",
+   "rrrrr------",
+   "rrrr-------",
+   "rrrrrr-----",
+   "rr--r------",
+   "r----g-----"
+  ],
+  "consecutive": [
+   "ccccccccccc",
+   "ccccccc--c-",
+   "cccccccc---",
+   "c-ccc-ccccc",
+   "ccccc---ccc",
+   "cccc--c-c-c",
+   "ccccc-ccc-c",
+   "c-cccc-cc--",
+   "cc-ccccc---"
+  ],
+  "distant": [
+   [
+    0,
+    3,
+    0
+   ]
+  ],
+  "lineHints": [
+   {
+    "axis": "col",
+    "index": 0,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 9,
+      "mineCount": 0,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "col",
+    "index": 1,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 3,
+      "mineCount": 0,
+      "consecutive": true
+     },
+     {
+      "startIdx": 4,
+      "length": 5,
+      "mineCount": 1,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "col",
+    "index": 2,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 9,
+      "mineCount": 1,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "col",
+    "index": 3,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 9,
+      "mineCount": 1,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "col",
+    "index": 4,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 5,
+      "mineCount": 2,
+      "consecutive": false
+     },
+     {
+      "startIdx": 6,
+      "length": 3,
+      "mineCount": 0,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "col",
+    "index": 5,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 3,
+      "mineCount": 0,
+      "consecutive": true
+     },
+     {
+      "startIdx": 6,
+      "length": 3,
+      "mineCount": 1,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "col",
+    "index": 6,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 4,
+      "mineCount": 1,
+      "consecutive": true
+     },
+     {
+      "startIdx": 5,
+      "length": 4,
+      "mineCount": 2,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "col",
+    "index": 7,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 1,
+      "mineCount": 0,
+      "consecutive": true
+     },
+     {
+      "startIdx": 2,
+      "length": 7,
+      "mineCount": 0,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "col",
+    "index": 8,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 1,
+      "mineCount": 0,
+      "consecutive": true
+     },
+     {
+      "startIdx": 3,
+      "length": 5,
+      "mineCount": 2,
+      "consecutive": false
+     }
+    ]
+   },
+   {
+    "axis": "col",
+    "index": 9,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 2,
+      "mineCount": 1,
+      "consecutive": true
+     },
+     {
+      "startIdx": 3,
+      "length": 2,
+      "mineCount": 2,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "col",
+    "index": 10,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 1,
+      "mineCount": 0,
+      "consecutive": true
+     },
+     {
+      "startIdx": 3,
+      "length": 4,
+      "mineCount": 0,
+      "consecutive": true
+     }
+    ]
+   }
+  ]
+ },
+ "nextlevel/easy/level-3": {
+  "orient": "flat",
+  "totalMines": 14,
+  "minesLeft": 14,
+  "noGuessFallback": false,
+  "isGenerated": true,
+  "cells": [
+   "00000...000",
+   "000112..0.0",
+   "0001**100..",
+   "011233110..",
+   "01*2**3*1..",
+   "001134*3...",
+   "0113*4*2...",
+   "02**3**1...",
+   "1*312120..."
+  ],
+  "state": [
+   "grrrr------",
+   "rrrrr---g--",
+   "rrrg-------",
+   "rrr--------",
+   "rr------g--",
+   "rrr--------",
+   "rrr--------",
+   "rr---------",
+   "r----------"
+  ],
+  "consecutive": [
+   "ccccc---ccc",
+   "cccccc--c-c",
+   "ccccccccc--",
+   "ccc---ccc--",
+   "ccc-ccccc--",
+   "cccc--cc---",
+   "ccc-c-cc---",
+   "c-cc-ccc---",
+   "cc-c-ccc---"
+  ],
+  "distant": [
+   [
+    8,
+    1,
+    0
+   ]
+  ],
+  "lineHints": [
+   {
+    "axis": "col",
+    "index": 0,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 9,
+      "mineCount": 0,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "col",
+    "index": 1,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 9,
+      "mineCount": 1,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "col",
+    "index": 2,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 9,
+      "mineCount": 2,
+      "consecutive": false
+     }
+    ]
+   },
+   {
+    "axis": "col",
+    "index": 3,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 9,
+      "mineCount": 1,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "col",
+    "index": 4,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 9,
+      "mineCount": 3,
+      "consecutive": false
+     }
+    ]
+   },
+   {
+    "axis": "col",
+    "index": 5,
+    "segments": [
+     {
+      "startIdx": 1,
+      "length": 8,
+      "mineCount": 3,
+      "consecutive": false
+     }
+    ]
+   },
+   {
+    "axis": "col",
+    "index": 6,
+    "segments": [
+     {
+      "startIdx": 2,
+      "length": 7,
+      "mineCount": 3,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "col",
+    "index": 7,
+    "segments": [
+     {
+      "startIdx": 2,
+      "length": 7,
+      "mineCount": 1,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "col",
+    "index": 8,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 5,
+      "mineCount": 0,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "col",
+    "index": 9,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 1,
+      "mineCount": 0,
+      "consecutive": true
+     }
+    ]
+   },
+   {
+    "axis": "col",
+    "index": 10,
+    "segments": [
+     {
+      "startIdx": 0,
+      "length": 2,
+      "mineCount": 0,
+      "consecutive": true
+     }
+    ]
+   }
+  ]
+ }
+}

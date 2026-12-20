@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Moteur CommonJS généré depuis server/ (scripts/sync-engine.mjs) : ne pas linter la copie.
+    "src/engine/**/*.js",
   ]),
 ]);
 

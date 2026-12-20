@@ -503,7 +503,7 @@ class MinesweeperGame {
     return candidates.length ? placed / candidates.length : 0;
   }
 
-  processClick(x, y) {
+  processClick(x, y, rng) {
     if (!this.isValid(x, y)) return { hitMine: false, changes: [] };
     const cell = this.grid[y][x];
     if (cell.isOpen || cell.flag === 1) return { hitMine: false, changes: [] };
@@ -519,7 +519,7 @@ class MinesweeperGame {
         }
         for (const given of givenCells) changes.push(this.grid[given.y][given.x]);
       } else {
-        this.generateMines(x, y);
+        this.generateMines(x, y, null, null, rng);
       }
     }
 

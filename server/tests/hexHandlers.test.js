@@ -13,12 +13,17 @@ const infiniteOptions = { restoreTool: true, restoreHeart: false, heartEvery: 3 
 beforeEach(() => rooms.clear());
 afterEach(() => rooms.clear());
 
-function setup() {
+function setup({ now } = {}) {
   const broadcasts = [];
+  // La présence (room_presence) est suivie à part : les autres tests ne regardent que les diffusions de jeu.
+  const presence = [];
   const io = {
-    to: target => ({ emit: (event, payload) => broadcasts.push({ target, event, payload }) }),
+    to: target => ({
+      emit: (event, payload) => (event === 'room_presence' ? presence : broadcasts).push({ target, event, payload }),
+    }),
   };
   const ctx = {
+    ...(now ? { now } : {}),
     accKey: (pseudo, tag) => `${pseudo}#${tag}`,
     db: {
       select: () => ({ from: () => ({ where: async () => [] }) }),
@@ -44,7 +49,7 @@ function setup() {
     return { socket, emitted, peers, receive: (event, ...args) => listeners.get(event)(...args) };
   }
 
-  return { io, ctx, broadcasts, host: connect('hote', 'ABCD'), guest: connect('invite', 'EFGH') };
+  return { io, ctx, broadcasts, presence, host: connect('hote', 'ABCD'), guest: connect('invite', 'EFGH') };
 }
 
 async function createHexRoom(client, mode = 'classic', overrides = {}) {
@@ -355,4 +360,79 @@ test('hex:leave_room retire P2 de la salle et de ses abonnements Socket.IO', asy
   assert.deepEqual([...room.members.keys()], [host.socket.id]);
   assert.deepEqual(guest.socket.rooms, new Set([guest.socket.id]));
   assert.ok(host.socket.rooms.has(roomId));
+});
+
+test('room_presence annonce le nombre de membres à chaque création, adhésion et départ', async () => {
+  const { host, guest, presence } = setup();
+  const { roomId } = await createHexRoom(host);
+  assert.deepEqual(presence, [{ target: roomId, event: 'room_presence', payload: { roomId, count: 1 } }]);
+
+  presence.length = 0;
+  await guest.receive('hex:join_room', { roomId });
+  assert.deepEqual(presence, [{ target: roomId, event: 'room_presence', payload: { roomId, count: 2 } }]);
+
+  presence.length = 0;
+  await guest.receive('hex:leave_room', { roomId });
+  assert.deepEqual(presence, [{ target: roomId, event: 'room_presence', payload: { roomId, count: 1 } }]);
+});
+
+test('rejoindre une autre salle met aussi à jour la présence de la salle quittée', async () => {
+  const { host, guest, presence } = setup();
+  const first = await createHexRoom(guest);
+  const second = await createHexRoom(host);
+  presence.length = 0;
+
+  await guest.receive('hex:join_room', { roomId: second.roomId });
+
+  assert.deepEqual(presence, [
+    { target: first.roomId, event: 'room_presence', payload: { roomId: first.roomId, count: 0 } },
+    { target: second.roomId, event: 'room_presence', payload: { roomId: second.roomId, count: 2 } },
+  ]);
+});
+
+test('une reconnexion reprend le rôle P1 du membre fantôme avec le même compte', async () => {
+  const { io, ctx, host, presence } = setup();
+  const { roomId, room } = await createHexRoom(host);
+  assert.equal(room.members.get(host.socket.id).role, 'P1');
+
+  // Même compte, nouvelle socket : l'ancienne n'a pas encore été détectée comme perdue.
+  const reconnected = {
+    id: 'hote-bis', userAccount: { pseudo: 'hote', tag: 'ABCD' }, rooms: new Set(['hote-bis']),
+    emit: () => {}, join: () => {}, leave: () => {},
+  };
+  presence.length = 0;
+  assert.equal(await handleHexJoin(io, reconnected, ctx, { roomId }), true);
+
+  assert.deepEqual([...room.members.keys()], ['hote-bis']);
+  assert.equal(room.members.get('hote-bis').role, 'P1');
+  assert.deepEqual(presence, [{ target: roomId, event: 'room_presence', payload: { roomId, count: 1 } }]);
+});
+
+test('hex:cursor_move ignore les rafales sous 25 ms', async () => {
+  let t = 5000;
+  const { host, guest } = setup({ now: () => t });
+  const { roomId } = await createHexRoom(host);
+  await guest.receive('hex:join_room', { roomId });
+
+  guest.receive('hex:cursor_move', { roomId, x: 1, y: 1 });
+  t += 10;
+  guest.receive('hex:cursor_move', { roomId, x: 2, y: 2 });
+  t += 14;
+  guest.receive('hex:cursor_move', { roomId, x: 3, y: 3 });
+  t += 1;
+  guest.receive('hex:cursor_move', { roomId, x: 4, y: 4 });
+
+  assert.deepEqual(guest.peers.map(p => [p.payload.x, p.payload.y]), [[1, 1], [4, 4]]);
+});
+
+test('hex:resync ignore un payload null ou non objet sans lever d’exception', async () => {
+  const { host } = setup();
+  const { roomId } = await createHexRoom(host);
+  host.emitted.length = 0;
+  for (const payload of [null, undefined, 42, 'ABCDEF']) {
+    assert.doesNotThrow(() => host.receive('hex:resync', payload));
+  }
+  assert.deepEqual(host.emitted, []);
+  host.receive('hex:resync', { roomId });
+  assert.equal(host.emitted.at(-1).event, 'hex:update');
 });
