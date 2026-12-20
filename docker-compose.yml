@@ -11,6 +11,7 @@ services:
       - ./server/drizzle/0001_add_pseudo_tag.sql:/docker-entrypoint-initdb.d/0001_add_pseudo_tag.sql:ro
       - ./server/drizzle/0002_add_friendships.sql:/docker-entrypoint-initdb.d/0002_add_friendships.sql:ro
       - ./server/drizzle/0003_game_type.sql:/docker-entrypoint-initdb.d/0003_game_type.sql:ro
+      - ./server/drizzle/0004_users_last_active_idx.sql:/docker-entrypoint-initdb.d/0004_users_last_active_idx.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U deminor -d deminor"]
       interval: 5s

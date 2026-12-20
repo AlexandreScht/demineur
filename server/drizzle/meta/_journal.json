@@ -29,6 +29,13 @@
       "when": 1798747400000,
       "tag": "0003_game_type",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798747500000,
+      "tag": "0004_users_last_active_idx",
+      "breakpoints": true
     }
   ]
 }

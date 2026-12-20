@@ -13,6 +13,7 @@ const users = pgTable('users', {
   lastActive: timestamp('last_active').defaultNow(),
 }, (table) => [
   unique('users_pseudo_tag_unique').on(table.pseudo, table.tag),
+  index('users_last_active_idx').on(table.lastActive),
 ]);
 
 const friendships = pgTable('friendships', {

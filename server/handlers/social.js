@@ -12,7 +12,7 @@ const FRIEND_REQ_MAX_PER_WINDOW = 5;
 function registerSocialHandlers(io, socket, ctx) {
   const {
     accountSockets, pendingJoinRequests, joinRequestRate, pendingFriendRequests, friendRequestRate,
-    accKey, sanitizePseudo, buildFriendStatus, insertMutualFriendship,
+    accKey, sanitizePseudo, buildFriendStatuses, insertMutualFriendship,
   } = ctx;
 
   const replayFriendRequests = (myKey) => {
@@ -40,10 +40,7 @@ function registerSocialHandlers(io, socket, ctx) {
           eq(friendships.ownerTag, me.tag)
         ));
 
-      const list = [];
-      for (const f of rows) {
-        list.push(await buildFriendStatus(f.friendPseudo, f.friendTag));
-      }
+      const list = await buildFriendStatuses(rows.map(f => ({ pseudo: f.friendPseudo, tag: f.friendTag })));
       socket.emit('friends_list', list);
       replayFriendRequests(accKey(me.pseudo, me.tag));
     } catch (err) {
@@ -325,4 +322,4 @@ function registerSocialHandlers(io, socket, ctx) {
   });
 }
 
-module.exports = { registerSocialHandlers };
+module.exports = { JOIN_REQ_WINDOW_MS, FRIEND_REQ_WINDOW_MS, registerSocialHandlers };
