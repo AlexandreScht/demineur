@@ -2,16 +2,24 @@ const express = require('express');
 const http = require('http');
 const { Server } = require('socket.io');
 const cors = require('cors');
-const { getLiveRoom, deleteRoom, removeSocketFromAllRooms } = require('./rooms');
+const { getLiveRoom, deleteRoom, leaveAllRooms } = require('./rooms');
 const { registerAccountHandlers } = require('./handlers/accounts');
-const { registerSocialHandlers } = require('./handlers/social');
+const { registerSyncHandlers } = require('./handlers/sync');
+const { registerNetHandlers } = require('./handlers/net');
+const { registerSocialHandlers, JOIN_REQ_WINDOW_MS, FRIEND_REQ_WINDOW_MS } = require('./handlers/social');
 const { registerMinesweeperHandlers } = require('./handlers/minesweeper');
 const { registerHexcellsHandlers, handleHexJoin } = require('./handlers/hexcells');
-const { registerInviteHandlers } = require('./handlers/invites');
+const { registerInviteHandlers, ROOM_INVITE_WINDOW_MS } = require('./handlers/invites');
 const { registerVersusHandlers, handleVersusJoin, handleVersusDisconnect } = require('./handlers/versus');
 const { db, connect } = require('./db');
 const { users, friendships } = require('./db/schema');
-const { eq, lt, and, isNotNull } = require('drizzle-orm');
+const { eq, lt, and, isNotNull, inArray } = require('drizzle-orm');
+const { offlineStatus, friendStatusFromRow, friendStatusesFromRows } = require('./friendStatus');
+const { startRatePurge } = require('./rateLimit');
+const socketOptions = require('./socketOptions');
+const { guardSocket, installProcessGuards } = require('./safeSocket');
+
+installProcessGuards();
 
 const app = express();
 app.use(cors());
@@ -21,12 +29,7 @@ app.get('/', (req, res) => {
 });
 
 const server = http.createServer(app);
-const io = new Server(server, {
-  cors: {
-    origin: "*", // A restreindre en prod
-    methods: ["GET", "POST"]
-  }
-});
+const io = new Server(server, socketOptions);
 
 // Shared difficulty presets — keep create_room and restart_game in sync
 function getDifficultyPreset(difficulty) {
@@ -67,6 +70,13 @@ const friendRequestRate = new Map();        // senderKey -> array<timestamp>
 const pendingRoomInvites = new Map();
 const roomInviteRate = new Map();
 
+// Les Maps de rate-limit ne sont écrites qu'à l'envoi : sans purge, une clé par expéditeur resterait à vie.
+startRatePurge([
+    [joinRequestRate, JOIN_REQ_WINDOW_MS],
+    [friendRequestRate, FRIEND_REQ_WINDOW_MS],
+    [roomInviteRate, ROOM_INVITE_WINDOW_MS],
+]);
+
 function accKey(p, t) { return `${p}#${t}`; }
 
 function bindSocketToAccount(socket, pseudo, tag) {
@@ -94,6 +104,8 @@ function isOnline(pseudo, tag) {
     return !!(set && set.size > 0);
 }
 
+const statusDeps = { isOnline, getLiveRoom };
+
 // Build the public status payload for a given account, used by both
 // fetch_friends and friend_status_update broadcasts.
 async function buildFriendStatus(pseudo, tag) {
@@ -102,33 +114,24 @@ async function buildFriendStatus(pseudo, tag) {
             .where(and(eq(users.pseudo, pseudo), eq(users.tag, tag)))
             .limit(1);
 
-        if (userRow.length === 0) {
-            return { pseudo, tag, online: false, inGame: false, gameMode: null, gameDifficulty: null, gameLevel: null, roomId: null, gameType: null, roomKind: null, notFound: true };
-        }
-
-        const u = userRow[0];
-        const online = isOnline(pseudo, tag);
-        const liveRoom = u.currentRoomId ? getLiveRoom(u.currentRoomId) : null;
-        const hasLiveGame = !!liveRoom;
-        // A user only counts as "in game" while they're connected. A stale DB
-        // currentRoomId (left over from a disconnect) must not show as in game.
-        const inGame = online && hasLiveGame;
-
-        return {
-            pseudo,
-            tag,
-            online,
-            inGame,
-            gameMode: inGame ? u.gameMode : null,
-            gameDifficulty: inGame ? u.gameDifficulty : null,
-            gameLevel: inGame ? u.gameLevel : null,
-            roomId: inGame ? u.currentRoomId : null,
-            gameType: inGame ? (liveRoom.gameType || null) : null,
-            roomKind: inGame ? (liveRoom.kind || null) : null,
-        };
+        return friendStatusFromRow(pseudo, tag, userRow[0], statusDeps);
     } catch (err) {
         console.error('buildFriendStatus error:', err);
-        return { pseudo, tag, online: false, inGame: false, gameMode: null, gameDifficulty: null, gameLevel: null, roomId: null, gameType: null, roomKind: null };
+        return offlineStatus(pseudo, tag);
+    }
+}
+
+// Same payloads as buildFriendStatus for a list of accounts ([{ pseudo, tag }]),
+// in a single grouped query instead of one query per account.
+async function buildFriendStatuses(accounts) {
+    if (accounts.length === 0) return [];
+    try {
+        const pseudos = [...new Set(accounts.map(a => a.pseudo))];
+        const rows = await db.select().from(users).where(inArray(users.pseudo, pseudos));
+        return friendStatusesFromRows(accounts, rows, statusDeps);
+    } catch (err) {
+        console.error('buildFriendStatuses error:', err);
+        return accounts.map(a => offlineStatus(a.pseudo, a.tag));
     }
 }
 
@@ -207,13 +210,16 @@ cleanupOldGames();
 setInterval(cleanupOldGames, 24 * 60 * 60 * 1000);
 
 io.on('connection', (socket) => {
+  guardSocket(socket);
   const ctx = {
     accountSockets, pendingJoinRequests, joinRequestRate, pendingFriendRequests, friendRequestRate,
     pendingRoomInvites, roomInviteRate,
     accKey, sanitizePseudo, isValidAccount, generateTag, bindSocketToAccount, unbindSocket,
-    isOnline, buildFriendStatus, insertMutualFriendship, notifyFriendsAboutMe, getDifficultyPreset,
+    isOnline, buildFriendStatus, buildFriendStatuses, insertMutualFriendship, notifyFriendsAboutMe, getDifficultyPreset,
   };
 
+  registerNetHandlers(io, socket);
+  registerSyncHandlers(io, socket, ctx);
   registerAccountHandlers(io, socket, ctx);
   registerSocialHandlers(io, socket, ctx);
   registerInviteHandlers(io, socket, ctx);
@@ -252,7 +258,7 @@ io.on('connection', (socket) => {
   registerMinesweeperHandlers(io, minesweeperSocket, ctx);
 
   socket.on('disconnect', () => {
-    const affectedRoomIds = removeSocketFromAllRooms(socket.id);
+    const affectedRoomIds = leaveAllRooms(io, socket.id);
     const acc = socket.userAccount;
     handleVersusDisconnect(io, socket, ctx, affectedRoomIds);
     unbindSocket(socket);
@@ -263,6 +269,12 @@ io.on('connection', (socket) => {
 });
 
 const PORT = process.env.PORT || 3005;
+
+// Sans ce listener, un échec d'écoute (port pris) ne serait que journalisé par installProcessGuards.
+server.on('error', (err) => {
+    console.error('Server error:', err);
+    process.exit(1);
+});
 
 connect()
     .then(() => {
