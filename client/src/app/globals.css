@@ -408,6 +408,11 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; appearance
   --gutter: clamp(14px, 4vw, 40px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --safe-top: env(safe-area-inset-top, 0px);
+  /* Distance de la minimap au bas de l'écran : au-dessus des commandes fixes (réglages / actions mobiles). */
+  --overview-bottom: calc(max(1rem, var(--safe-bottom)) + 3.75rem);
+}
+@media (max-width: 767px) {
+  :root { --overview-bottom: calc(max(1rem, var(--safe-bottom)) + 5rem); }
 }
 @theme inline {
   --font-mono: var(--font-geist-mono), monospace;
@@ -658,6 +663,11 @@ body:has(.social-content.fixed, .result-overlay) .settings { visibility: hidden;
 .mine-hud button:focus-visible, .hex-hud button:focus-visible { outline-offset: -4px; }
 .hud-capsule, .duel-hud > div { flex-wrap: wrap; }
 .square-map { right: max(.75rem, env(safe-area-inset-right)); }
+/* Minimap affichée : la scène réserve sous le plateau la hauteur de la minimap (--overview-h, publiée par
+   useOverviewReserve). Fixe et interactive, la minimap ne recouvre ainsi aucune case, à aucun défilement. */
+.game-shell:has(.overview) {
+  padding-bottom: calc(var(--overview-bottom) + var(--overview-h, 0px) + .5rem);
+}
 @media (min-width: 768px) {
   .game-shell { padding-bottom: calc(5rem + var(--safe-bottom)); }
   /* Minimap au-dessus du bouton réglages : hors du HUD (qui varie selon le mode), hors du coin Social. */
@@ -665,7 +675,7 @@ body:has(.social-content.fixed, .result-overlay) .settings { visibility: hidden;
     top: auto;
     left: auto;
     right: max(1rem, env(safe-area-inset-right));
-    bottom: calc(max(1rem, var(--safe-bottom)) + 3.75rem);
+    bottom: var(--overview-bottom);
   }
 }
 .overview > div {
@@ -715,7 +725,7 @@ body:has(.result-overlay) :is(.social-trigger, .connection, .game-actions, .over
   .game-actions button:last-child[aria-pressed="true"] { background: #522034; border-color: #fb7185; }
   .game-shell .social-trigger { bottom: max(1.6rem, var(--safe-bottom)); margin-bottom: 0; }
   body:has(.game-actions) .settings { display: none; }
-  .overview { bottom: calc(max(1rem, var(--safe-bottom)) + 5rem); top: auto; }
+  .overview { bottom: var(--overview-bottom); top: auto; }
   .result-bar { padding: .5rem .5rem calc(4.5rem + var(--safe-bottom)); }
   .result-bar > div { gap: .25rem; }
   .game-shell:has(.result-bar) { padding-bottom: calc(14rem + var(--safe-bottom)); }

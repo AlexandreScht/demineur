@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState, useMemo, useCallback } from 'react';
+import { useOverviewReserve } from '@/utils/overviewReserve';
 import { GridData } from '@/utils/types';
 
 interface MiniMapProps {
@@ -39,6 +40,8 @@ export default function MiniMap({ grid, scrollRef, cellPitchPx, maxSize = 110, s
         else             { h = maxSize; w = maxSize * aspect; }
         return { mapW: Math.round(w), mapH: Math.round(h) };
     }, [rows, cols, maxSize]);
+
+    useOverviewReserve(mapH ? mapH + 10 : 0);
 
     // Track scroll position.
     useEffect(() => {

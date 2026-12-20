@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState, useMemo, useCallback } from 'react';
+import { useOverviewReserve } from '@/utils/overviewReserve';
 import type { HexCellView, HexOrientation, ThemeKey } from '@/utils/types';
 
 interface HexMiniMapProps {
@@ -54,6 +55,8 @@ export default function HexMiniMap({ grid, scrollRef, maxSize = 110, orient, the
     else { h = maxSize; w = maxSize * boardAspect; }
     return { mapW: Math.round(w), mapH: Math.round(h) };
   }, [rows, cols, maxSize, orient]);
+
+  useOverviewReserve(mapH ? mapH + 8 : 0);
 
   // Track scroll position.
   useEffect(() => {
