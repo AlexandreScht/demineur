@@ -326,12 +326,12 @@ function VersusHexBoard({
         }
       `}</style>
       <div
-        className="w-full"
+        className="board-slot w-full"
         style={{ maxWidth: `min(99vw, ${Math.max(svgW + 24, 480)}px)` }}
       >
         <div
           ref={scrollRef}
-          className="game-board board-scroll relative overflow-auto rounded-xl md:rounded-2xl border border-white/[0.08] shadow-[0_20px_60px_-15px_rgba(0,0,0,0.7)] w-full max-h-[calc(100vh-260px)] md:max-h-[calc(100vh-240px)]"
+          className="game-board board-scroll relative overflow-auto rounded-xl md:rounded-2xl border border-white/[0.08] shadow-[0_20px_60px_-15px_rgba(0,0,0,0.7)] w-full max-h-[calc(100dvh-260px)] md:max-h-[calc(100dvh-240px)]"
           style={{ touchAction: "pan-x pan-y" }}
         >
           {/* Animated gradient background — drifts top-left → bottom-right */}
@@ -421,9 +421,9 @@ function VersusHexBoard({
                     fill = "rgba(251,113,133,0.18)";
                     stroke = "rgba(251,113,133,0.55)";
                   } else {
-                    // Closed cell: matches the Démineur Grid palette (slate-700/80, slate-500/40 border)
-                    fill = "rgba(51,65,85,0.85)";
-                    stroke = "rgba(100,116,139,0.45)";
+                    // Closed cell: matches the Démineur Grid palette
+                    fill = "var(--tile)";
+                    stroke = "var(--tile-line)";
                   }
                   if (isStart) {
                     fill = "rgba(251,191,36,0.22)";
@@ -609,9 +609,11 @@ function MatchEndModal({
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-md p-4"
+      className="result-overlay fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-md p-4"
     >
       <motion.div
+        role="dialog"
+        aria-labelledby="VersusGame-title-0"
         initial={{ scale: 0.9, y: 20, opacity: 0 }}
         animate={{ scale: 1, y: 0, opacity: 1 }}
         exit={{ scale: 0.9, y: 20, opacity: 0 }}
@@ -627,7 +629,7 @@ function MatchEndModal({
         >
           <Icon className={`w-8 h-8 md:w-10 md:h-10 ${win ? "text-mint-accent" : draw ? "text-cyan-300" : "text-coral-accent"}`} />
         </div>
-        <h2
+        <h2 id="VersusGame-title-0"
           className={`text-3xl md:text-5xl font-black mb-2 ${
             win
               ? "text-mint-accent drop-shadow-[0_0_15px_rgba(52,211,153,0.5)]"
@@ -1133,7 +1135,7 @@ export default function VersusGame({
 
   return (
     <GameContainer isExploding={isExploding} theme="coral">
-      <div className="flex flex-col items-center w-full p-2 pb-20 md:p-4 md:pb-10">
+      <div className="game-stage flex flex-col items-center w-full p-2 md:p-4">
         {/* Opponent bar + personal HUD — sticky, float above the board */}
         <div className="w-full max-w-6xl mb-3 md:mb-5 sticky top-0 z-30 flex flex-col gap-1.5 md:gap-2">
           <OpponentBar
@@ -1166,7 +1168,7 @@ export default function VersusGame({
           </div>
 
           {/* Mobile HUD — compact bar */}
-          <div className="flex md:hidden flex-col gap-1.5 hud-capsule glass-tint-coral rounded-2xl px-2.5 py-2">
+          <div className="duel-hud flex md:hidden flex-col gap-1.5 hud-capsule glass-tint-coral rounded-2xl px-2.5 py-2">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
                 {backBtn}
@@ -1228,11 +1230,11 @@ export default function VersusGame({
         {flashReadyActive ? (
           <FlashReadyCard roomId={match.roomId} myReady={startSync.myReady} opponentReady={startSync.opponentReady} />
         ) : isMs ? (
-          <div className="w-full flex justify-center px-1 sm:px-0">
+          <div className="board-slot w-full">
             <div
               ref={boardRef}
-              className="board-scroll glass-strong p-1.5 md:p-5 rounded-xl md:rounded-2xl overflow-auto md:overflow-visible max-h-[calc(100vh-220px)] md:max-h-none"
-              style={{ width: `min(${msBoardMaxW}px, calc(100vw - 50px))`, touchAction: "pan-x pan-y" }}
+              className="board-scroll glass-strong p-1.5 md:p-5 rounded-xl md:rounded-2xl overflow-auto max-h-[calc(100dvh-220px)]"
+              style={{ width: `min(${msBoardMaxW}px, 100%)`, touchAction: "pan-x pan-y" }}
             >
               <div
                 className="relative"
@@ -1317,7 +1319,7 @@ export default function VersusGame({
         {/* ── Mobile-only controls: minimap toggle + flag/click toggle ── */}
         {!matchEnd && (
           <div
-            className="md:hidden fixed z-50 flex items-center gap-2"
+            className="game-actions md:hidden fixed z-[35] flex items-center gap-2"
             style={{
               right: "max(1rem, env(safe-area-inset-right))",
               bottom: "max(1rem, env(safe-area-inset-bottom))",
@@ -1359,8 +1361,7 @@ export default function VersusGame({
           <>
             <button
               onClick={() => setSocialOpen(true)}
-              // Phones: always in the corner. Desktop: above the bottom-left minimap.
-              className={`fixed left-4 bottom-4 ${minimapVisible ? "md:bottom-[calc(1rem+8.5rem)]" : ""} z-30 w-10 h-10 md:w-12 md:h-12 rounded-xl md:rounded-2xl glass-strong flex items-center justify-center hover:bg-white/[0.08] active:scale-95 transition-all shadow-[0_8px_28px_-8px_rgba(0,0,0,0.6)] border border-white/10`}
+              className={`fixed left-4 bottom-4 social-trigger z-30 w-12 h-12 rounded-xl md:rounded-2xl glass-strong flex items-center justify-center hover:bg-white/[0.08] active:scale-95 transition-all shadow-[0_8px_28px_-8px_rgba(0,0,0,0.6)] border border-white/10`}
               title="Social"
             >
               <Users className="w-5 h-5 text-cyan-accent" />

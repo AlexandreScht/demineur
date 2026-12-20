@@ -39,10 +39,10 @@ export default function MinesweeperHud({
     const violet = theme === 'violet';
     const glow = violet ? 'border-violet-400/35 shadow-[0_4px_24px_-8px_rgba(167,139,250,0.45)]' : 'border-slate-600/40 shadow-md shadow-black/40';
     return (
-      <header className="w-full flex justify-between items-center mb-4 md:mb-8 px-2 max-w-7xl mx-auto gap-2 sm:gap-3 sticky md:static top-0 z-30 py-2 md:py-0">
+      <header className="mine-hud w-full flex justify-between items-center mb-2 md:mb-5 max-w-7xl mx-auto gap-2 sm:gap-3 sticky md:static top-0 z-30 py-2 md:py-0">
 
           {/* ── Left HUD Bar ── */}
-          <div className={`flex items-stretch bg-slate-900/55 md:bg-slate-900/90 backdrop-blur-md md:backdrop-blur-none rounded-2xl border ${glow} h-11 overflow-hidden min-w-0`}>
+          <div className={`flex items-stretch bg-slate-900/55 md:bg-slate-900/90 backdrop-blur-md md:backdrop-blur-none rounded-2xl border ${glow} h-[46px] overflow-hidden min-w-0`}>
 
              {/* MENU */}
              <button
@@ -85,6 +85,7 @@ export default function MinesweeperHud({
                  onClick={() => scansAvailable > 0 && onToggleScan()}
                  disabled={scansAvailable <= 0}
                  title="Scanner Tool"
+                 aria-pressed={isScanning}
                  className={`relative flex hover:cursor-pointer items-center gap-2 px-2.5 sm:px-4 border-r border-slate-700/50 transition-colors ${
                      isScanning
                          ? 'bg-emerald-500/10 text-emerald-200'
@@ -115,7 +116,7 @@ export default function MinesweeperHud({
           </div>
 
           {/* ── Right: Hearts ── */}
-          <div className={`flex items-center gap-1 bg-slate-900/55 md:bg-slate-900/90 backdrop-blur-md md:backdrop-blur-none rounded-2xl border ${glow} h-11 px-2.5 sm:px-3.5 shrink-0`}>
+          <div aria-label={`${hp} vies`} role="img" className={`flex items-center gap-1 bg-slate-900/55 md:bg-slate-900/90 backdrop-blur-md md:backdrop-blur-none rounded-2xl border ${glow} h-[46px] px-2.5 sm:px-3.5 shrink-0`}>
               {[...Array(3)].map((_, i) => (
                   <div
                      key={i}

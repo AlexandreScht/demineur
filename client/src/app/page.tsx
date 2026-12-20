@@ -976,7 +976,7 @@ export default function Home() {
       />
 
        {/* GAME BOARD WINDOW */}
-       <div className="w-full flex justify-center px-3 sm:px-0">
+       <div className="board-slot w-full px-1 sm:px-0">
             {/* Glass shell — mobile: scrolls both ways, width capped so the board keeps a margin. */}
             <div
                 ref={boardRef}
@@ -987,8 +987,8 @@ export default function Home() {
                     local.current?.room.speculate(x,y);
                   }
                 } : undefined}
-                className="board-scroll glass-strong p-1.5 md:p-5 rounded-xl md:rounded-2xl overflow-auto md:overflow-visible max-h-[calc(100vh-160px)] md:max-h-none"
-                style={{ width: `min(${boardMaxW}px, calc(100vw - 50px))`, touchAction: 'pan-x pan-y' }}
+                className="board-scroll glass-strong p-1.5 md:p-5 rounded-xl md:rounded-2xl overflow-auto max-h-[calc(100dvh-160px)]"
+                style={{ width: `min(${boardMaxW}px, 100%)`, touchAction: 'pan-x pan-y' }}
             >
                 {/* Inner clip: height + overflow constrained only during the level-up slide animation. */}
                 <div
@@ -1040,7 +1040,7 @@ export default function Home() {
           Fixed bottom-right with safe-area-inset so they sit clear of notches/rounded corners. */}
       {!isGameOver && !isGameWon && (
         <div
-          className="md:hidden fixed z-50 flex items-center gap-2"
+          className="game-actions md:hidden fixed z-[35] flex items-center gap-2"
           style={{
               right: 'max(1rem, env(safe-area-inset-right))',
               bottom: 'max(1rem, env(safe-area-inset-bottom))',
@@ -1089,7 +1089,7 @@ export default function Home() {
         <>
           <button
               onClick={() => setSocialOpen(true)}
-              className="fixed bottom-4 left-4 z-30 w-10 h-10 md:w-12 md:h-12 rounded-xl md:rounded-2xl glass-strong flex items-center justify-center hover:bg-white/[0.08] active:scale-95 transition-all shadow-[0_8px_28px_-8px_rgba(0,0,0,0.6)] border border-white/10"
+              className="fixed bottom-4 left-4 social-trigger z-30 w-12 h-12 rounded-xl md:rounded-2xl glass-strong flex items-center justify-center hover:bg-white/[0.08] active:scale-95 transition-all shadow-[0_8px_28px_-8px_rgba(0,0,0,0.6)] border border-white/10"
               title="Social"
           >
               <Users className="w-5 h-5 text-cyan-accent" />

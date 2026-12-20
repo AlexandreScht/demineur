@@ -468,7 +468,6 @@ export default function HexGame({
   const infiniteMistakes = settings.mistakesAllowed < 0;
   const livesRemaining = infiniteMistakes ? -1 : Math.max(0, settings.mistakesAllowed - mistakes + 1);
   const finished = gameState === "won" || gameState === "lost";
-  const minimapVisible = !finished && showMinimap && grid.length > 0;
 
   // Touch and pen gestures (the mouse keeps the click / contextmenu handlers of the cells).
   const gestureFor = (key: string): CellGesture | null => {
@@ -515,7 +514,7 @@ export default function HexGame({
 
   return (
     <GameContainer isExploding={isExploding} theme={gameTheme}>
-      <div className="flex flex-col items-center w-full p-2 pb-20 md:p-4 md:pb-10 overflow-hidden">
+      <div className="game-stage flex flex-col items-center w-full p-2 md:p-4 overflow-clip">
         {/* HUD — sticky, floats above the board */}
         <div className="w-full max-w-6xl mb-3 md:mb-5 sticky top-0 z-30">
           {/* Desktop HUD — capsule style */}
@@ -556,11 +555,12 @@ export default function HexGame({
           </div>
 
           {/* Mobile HUD — compact bar */}
-          <div className="flex md:hidden justify-between items-center gap-2 py-1">
+          <div className="hex-hud flex md:hidden flex-wrap justify-between items-center gap-1 py-1">
             <div className="flex items-stretch bg-slate-900/55 backdrop-blur-md rounded-2xl border border-slate-600/40 h-11 shadow-md shadow-black/40 overflow-hidden min-w-0">
               <button
                 onClick={handleBack}
-                className="flex items-center gap-1 px-2.5 text-slate-400 hover:text-slate-100 hover:bg-slate-800 border-r border-slate-700/50 transition-colors"
+                aria-label="Retour au menu"
+                className="flex items-center justify-center gap-1 px-2.5 text-slate-400 hover:text-slate-100 hover:bg-slate-800 border-r border-slate-700/50 transition-colors"
               >
                 <ArrowLeft className="w-4 h-4" />
               </button>
@@ -619,6 +619,14 @@ export default function HexGame({
               Aide · {hintsLeft}
             </button>
           )}
+          {/* New game — in the tools row so it never sits under the minimap or the bottom controls */}
+          <button
+            onClick={restart}
+            className="glass glass-sheen px-3 py-1.5 rounded-xl flex items-center gap-1.5 text-slate-300 hover:text-white text-xs font-bold transition-all"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            Nouvelle partie
+          </button>
           {isInfinite && (
             <span className="hidden md:flex items-center gap-1.5 glass px-3 py-1.5 rounded-xl text-xs font-mono text-slate-300">
               Score <span className="font-bold text-amber-200">{score}</span>
@@ -709,12 +717,12 @@ export default function HexGame({
         `}</style>
         <motion.div
           key={shakeKey}
-          className={shakeKey > 0 ? "hex-board-shake" : ""}
+          className={`board-slot ${shakeKey > 0 ? "hex-board-shake" : ""}`}
           style={{ maxWidth: `min(99vw, ${Math.max(svgW + 24, 480)}px)`, width: "100%" }}
         >
           <div
             ref={boardRef}
-            className="game-board board-scroll relative overflow-auto rounded-xl md:rounded-2xl border border-white/[0.08] shadow-[0_20px_60px_-15px_rgba(0,0,0,0.7)] w-full max-h-[calc(100vh-200px)] md:max-h-[calc(100vh-180px)]"
+            className="game-board board-scroll relative overflow-auto rounded-xl md:rounded-2xl border border-white/[0.08] shadow-[0_20px_60px_-15px_rgba(0,0,0,0.7)] w-full max-h-[calc(100dvh-200px)] md:max-h-[calc(100dvh-180px)]"
             style={{ touchAction: "pan-x pan-y" }}
           >
             {/* Animated gradient background — drifts top-left → bottom-right */}
@@ -825,9 +833,9 @@ export default function HexGame({
                       fill = "rgba(251,113,133,0.18)";
                       stroke = "rgba(251,113,133,0.55)";
                     } else {
-                      // Closed cell: matches the Démineur Grid palette (slate-700/80, slate-500/40 border)
-                      fill = "rgba(51,65,85,0.85)";
-                      stroke = "rgba(100,116,139,0.45)";
+                      // Closed cell: matches the Démineur Grid palette
+                      fill = "var(--tile)";
+                      stroke = "var(--tile-line)";
                     }
                     if (isHinted) {
                       stroke = "#fcd34d";
@@ -966,15 +974,6 @@ export default function HexGame({
 
         {gestures.menu && <CellMarkMenu {...gestures.menu} />}
 
-        {/* New game */}
-        <button
-          onClick={restart}
-          className="mt-2 md:mt-4 glass glass-sheen px-3 py-2 md:px-5 md:py-2.5 rounded-xl md:rounded-2xl flex items-center gap-2 text-slate-300 hover:text-white text-xs md:text-sm font-semibold transition-all"
-        >
-          <RotateCcw className="w-3.5 h-3.5 md:w-4 md:h-4" />
-          Nouvelle partie
-        </button>
-
         {/* Compact result pill — shown when modal is dismissed */}
         <AnimatePresence>
           {finished && !showEndModal && (
@@ -1005,9 +1004,11 @@ export default function HexGame({
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-6"
+              className="result-overlay fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-6"
             >
               <motion.div
+                role="dialog"
+                aria-labelledby="HexGame-title-0"
                 initial={{ scale: 0.85, opacity: 0, y: 16 }}
                 animate={{ scale: 1, opacity: 1, y: 0 }}
                 exit={{ scale: 0.85, opacity: 0, y: 16 }}
@@ -1015,7 +1016,7 @@ export default function HexGame({
                 className="glass-strong rounded-3xl p-8 text-center w-full max-w-sm"
               >
                 <div className="text-6xl mb-4">{gameState === "won" ? "🏆" : "💥"}</div>
-                <h2 className={`text-2xl font-black mb-1.5 ${gameState === "won" ? "text-cyan-accent" : "text-coral-accent"}`}>
+                <h2 id="HexGame-title-0" className={`text-2xl font-black mb-1.5 ${gameState === "won" ? "text-cyan-accent" : "text-coral-accent"}`}>
                   {gameState === "won" ? "Puzzle résolu !" : "Mine touchée !"}
                 </h2>
                 <p className="text-slate-400 text-sm mb-1.5">
@@ -1064,7 +1065,7 @@ export default function HexGame({
         {/* ── Mobile-only controls: minimap toggle + flag/click toggle ── */}
         {!finished && (
           <div
-            className="md:hidden fixed z-50 flex items-center gap-2"
+            className="game-actions md:hidden fixed z-[35] flex items-center gap-2"
             style={{
               right: "max(1rem, env(safe-area-inset-right))",
               bottom: "max(1rem, env(safe-area-inset-bottom))",
@@ -1108,8 +1109,7 @@ export default function HexGame({
           <>
             <button
               onClick={() => setSocialOpen(true)}
-              // Phones: always in the corner. Desktop: above the bottom-left minimap.
-              className={`fixed left-4 bottom-4 ${minimapVisible ? "md:bottom-[calc(1rem+8.5rem)]" : ""} z-30 w-10 h-10 md:w-12 md:h-12 rounded-xl md:rounded-2xl glass-strong flex items-center justify-center hover:bg-white/[0.08] active:scale-95 transition-all shadow-[0_8px_28px_-8px_rgba(0,0,0,0.6)] border border-white/10`}
+              className={`fixed left-4 bottom-4 social-trigger z-30 w-12 h-12 rounded-xl md:rounded-2xl glass-strong flex items-center justify-center hover:bg-white/[0.08] active:scale-95 transition-all shadow-[0_8px_28px_-8px_rgba(0,0,0,0.6)] border border-white/10`}
               title="Social"
             >
               <Users className="w-5 h-5 text-cyan-accent" />

@@ -248,7 +248,7 @@ export default function OpponentBar({
     return (
         <div
             data-theme="coral"
-            className="theme-root w-full glass-strong glass-tint-coral rounded-2xl px-2 py-1.5 sm:px-3 border border-rose-300/25 shadow-[0_10px_30px_-12px_rgba(251,113,133,0.45)] flex flex-wrap items-center gap-x-2 gap-y-1.5 sm:gap-x-3"
+            className="rival theme-root w-full glass-strong glass-tint-coral rounded-2xl px-2 py-1.5 sm:px-3 border border-rose-300/25 shadow-[0_10px_30px_-12px_rgba(251,113,133,0.45)] flex flex-wrap items-center gap-x-2 gap-y-1.5 sm:gap-x-3"
         >
             <div className="flex min-w-0 max-w-max flex-[1_1_4.5rem] items-center gap-1.5 sm:flex-none">
                 <span

@@ -32,15 +32,17 @@ export default function EndModals({
                     initial={{ opacity: 0 }}
                     animate={{ opacity: 1 }}
                     exit={{ opacity: 0 }}
-                    className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-md p-4"
+                    className="result-overlay fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-md p-4"
                 >
                     <motion.div
+                        role="dialog"
+                        aria-labelledby="EndModals-title-0"
                         initial={{ scale: 0.9, y: 20 }}
                         animate={{ scale: 1, y: 0 }}
                         className="glass-strong glass-tint-coral p-5 md:p-8 rounded-3xl max-w-md w-full text-center"
                         style={{ boxShadow: '0 30px 80px -20px rgba(0,0,0,0.7), 0 0 60px -10px rgba(251,113,133,0.45)' }}
                     >
-                        <h2 className="text-3xl md:text-5xl font-black text-rose-300 mb-2 drop-shadow-[0_0_15px_rgba(251,113,133,0.5)]">ÉCHEC CRITIQUE</h2>
+                        <h2 id="EndModals-title-0" className="text-3xl md:text-5xl font-black text-rose-300 mb-2 drop-shadow-[0_0_15px_rgba(251,113,133,0.5)]">ÉCHEC CRITIQUE</h2>
                         <p className="text-slate-300 mb-5 md:mb-8 text-base md:text-lg">Vous avez échoué ! (perdant)</p>
 
                         <div className="flex flex-col gap-3">
@@ -71,7 +73,7 @@ export default function EndModals({
                 <motion.div
                     initial={{ y: 100 }}
                     animate={{ y: 0 }}
-                    className="fixed bottom-0 left-0 right-0 z-40 glass-strong border-t border-rose-300/30 p-4"
+                    className="result-bar fixed bottom-0 left-0 right-0 z-40 glass-strong border-t border-rose-300/30 p-4"
                 >
                     <div className="max-w-7xl mx-auto flex justify-between items-center gap-4 flex-wrap">
                         <div className="flex items-center gap-2">
@@ -110,15 +112,17 @@ export default function EndModals({
                     initial={{ opacity: 0 }}
                     animate={{ opacity: 1 }}
                     exit={{ opacity: 0 }}
-                    className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-md p-4"
+                    className="result-overlay fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-md p-4"
                 >
                     <motion.div
+                        role="dialog"
+                        aria-labelledby="EndModals-title-1"
                         initial={{ scale: 0.9, y: 20 }}
                         animate={{ scale: 1, y: 0 }}
                         className="glass-strong glass-tint-mint p-5 md:p-8 rounded-3xl max-w-md w-full text-center"
                         style={{ boxShadow: '0 30px 80px -20px rgba(0,0,0,0.7), 0 0 60px -10px rgba(52,211,153,0.45)' }}
                     >
-                        <h2 className="text-3xl md:text-5xl font-black text-mint-accent mb-2 drop-shadow-[0_0_15px_rgba(52,211,153,0.5)]">Bravo !</h2>
+                        <h2 id="EndModals-title-1" className="text-3xl md:text-5xl font-black text-mint-accent mb-2 drop-shadow-[0_0_15px_rgba(52,211,153,0.5)]">Bravo !</h2>
                         <p className="text-slate-300 mb-5 md:mb-8 text-base md:text-lg">Secteur dégagé avec succès !</p>
 
                         <div className="flex flex-col gap-3">
@@ -149,7 +153,7 @@ export default function EndModals({
                 <motion.div
                     initial={{ y: 100 }}
                     animate={{ y: 0 }}
-                    className="fixed bottom-0 left-0 right-0 z-40 glass-strong border-t border-emerald-300/30 p-4"
+                    className="result-bar fixed bottom-0 left-0 right-0 z-40 glass-strong border-t border-emerald-300/30 p-4"
                 >
                     <div className="max-w-7xl mx-auto flex justify-between items-center gap-4 flex-wrap">
                         <div className="flex items-center gap-2">

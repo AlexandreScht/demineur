@@ -14,9 +14,10 @@ const GameContainer = ({ isExploding, children, difficulty, theme = 'cyan' }: Ga
   return (
     <motion.div
       data-theme={theme}
-      animate={isExploding ? { x: [-10, 10, -10, 10, 0], y: [-5, 5, -5, 5, 0] } : {}}
+      // Explicit rest target: an empty target froze the shake mid-way (shifted shell, 1px page scroll).
+      animate={isExploding ? { x: [-10, 10, -10, 10, 0], y: [-5, 5, -5, 5, 0] } : { x: 0, y: 0 }}
       transition={{ duration: 0.5 }}
-      className={`theme-root min-h-screen text-white flex flex-col items-center justify-start pt-3 pb-6 px-1 md:pt-8 md:pb-16 md:px-6 relative ${isExploding ? 'overflow-hidden' : ''}`}
+      className={`game-shell theme-root min-h-dvh text-white flex flex-col items-center justify-start pt-3 pb-6 px-1 md:pt-8 md:pb-16 md:px-6 relative ${isExploding ? 'overflow-hidden' : ''}`}
     >
       {/* Floating ambient blobs */}
       <div className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
@@ -31,7 +32,7 @@ const GameContainer = ({ isExploding, children, difficulty, theme = 'cyan' }: Ga
       {isExploding && (
         <div className="absolute inset-0 bg-rose-500/20 z-0 pointer-events-none animate-pulse" />
       )}
-      <div className={`z-10 w-full flex flex-col items-center ${difficulty === 'hardcore' ? 'max-w-[95vw]' : 'max-w-7xl'}`}>
+      <div className={`game-column z-10 w-full flex flex-col items-center ${difficulty === 'hardcore' ? 'max-w-[95vw]' : 'max-w-7xl'}`}>
         {children}
       </div>
     </motion.div>

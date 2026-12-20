@@ -85,13 +85,13 @@ const Cell = memo(function Cell({ x, y, cell, highlighted, lock, onCellClick, on
     let content = null;
     // Closed cell — solid raised slate tile with subtle top highlight (frosted but opaque)
     let styleClass = cn(
-        "bg-slate-700/80 hover:bg-slate-600/80 border-slate-500/40 shadow-[inset_0_1px_0_rgba(255,255,255,0.12),inset_0_-1px_0_rgba(0,0,0,0.25)]",
+        "bg-(--tile) hover:bg-[#465981] border-(--tile-line) shadow-[inset_0_1px_0_rgba(255,255,255,0.12),inset_0_-1px_0_rgba(0,0,0,0.25)]",
         !inert && PRESSED_CLASS,
     );
 
     if (cell.isOpen) {
         // Open cell — recessed but still solid, calm slate
-        styleClass = "bg-slate-800/70 border-slate-600/60 shadow-[inset_0_1px_2px_rgba(0,0,0,0.3)]";
+        styleClass = "bg-[#131b30] border-[#26314a] shadow-[inset_0_1px_2px_rgba(0,0,0,0.3)]";
         if (cell.isMine) {
             styleClass = "bg-rose-900/40 border-rose-700/40";
             if (cell.flag === 1) {
@@ -126,7 +126,7 @@ const Cell = memo(function Cell({ x, y, cell, highlighted, lock, onCellClick, on
                     'text-teal-300',
                     'text-slate-300',
                 ];
-                content = <span className={`text-xs md:text-sm font-bold ${colors[cell.neighborCount ?? 0]}`}>{cell.neighborCount}</span>;
+                content = <span className={`text-sm md:text-base font-extrabold ${colors[cell.neighborCount ?? 0]}`}>{cell.neighborCount}</span>;
             }
         }
     } else {
@@ -350,7 +350,8 @@ export default function Grid({ grid: serverGrid, roomId, isScanning, onScan, myR
                 style={{
                     gridTemplateColumns: isMobile
                         ? `repeat(${grid[0]?.length || 0}, 30px)`
-                        : `repeat(${grid[0]?.length || 0}, minmax(0, 1fr))`
+                        // 28px floor: wide boards scroll inside .board-scroll instead of shrinking to unusable cells.
+                        : `repeat(${grid[0]?.length || 0}, minmax(28px, 1fr))`
                 }}
             >
                 {grid.map((row, y) => (

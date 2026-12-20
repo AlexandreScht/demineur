@@ -210,14 +210,14 @@ export default function HexMiniMap({ grid, scrollRef, maxSize = 110, orient, the
 
   return (
     // Bottom left; on phones above the social button, which keeps the corner.
-    <div className="fixed z-40 select-none touch-none left-[max(0.75rem,env(safe-area-inset-left))] bottom-[calc(max(1rem,env(safe-area-inset-bottom))+3rem)] md:bottom-[max(1rem,env(safe-area-inset-bottom))]">
+    <div className="overview fixed z-[34] select-none touch-none left-[max(0.75rem,env(safe-area-inset-left))] bottom-[calc(max(1rem,env(safe-area-inset-bottom))+3rem)] md:bottom-[max(1rem,env(safe-area-inset-bottom))]">
       <div
         ref={wrapperRef}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp}
-        className="relative rounded-lg overflow-hidden glass-strong"
+        className="relative rounded-xl overflow-hidden glass-strong"
         style={{
           width: mapW + 8,
           height: mapH + 8,

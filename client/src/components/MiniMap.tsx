@@ -165,11 +165,7 @@ export default function MiniMap({ grid, scrollRef, cellPitchPx, maxSize = 110, s
 
     return (
         <div
-            className="fixed z-40 select-none touch-none"
-            style={{
-                top: 'calc(max(0.5rem, env(safe-area-inset-top)) + 64px)',
-                right: 'max(0.75rem, env(safe-area-inset-right))',
-            }}
+            className="overview square-map fixed z-[34] select-none touch-none"
         >
             <div
                 ref={wrapperRef}
@@ -177,7 +173,7 @@ export default function MiniMap({ grid, scrollRef, cellPitchPx, maxSize = 110, s
                 onPointerMove={onPointerMove}
                 onPointerUp={onPointerUp}
                 onPointerCancel={onPointerUp}
-                className="relative rounded-lg overflow-hidden glass-strong border border-white/15"
+                className="relative rounded-xl overflow-hidden glass-strong border border-white/15"
                 style={{
                     width: mapW + 10,
                     height: mapH + 10,
