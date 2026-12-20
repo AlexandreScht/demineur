@@ -15,6 +15,7 @@ import { useCellGestures } from '@/utils/useCellGestures';
 import CellMarkMenu from '@/components/CellMarkMenu';
 import PartnerCursors from '@/components/PartnerCursors';
 import { Flag, HelpCircle, Bomb } from 'lucide-react';
+import { MOBILE_CELL, PC_MIN_CELL } from '@/utils/boardFit';
 
 interface GridProps {
   grid: GridData;
@@ -85,13 +86,13 @@ const Cell = memo(function Cell({ x, y, cell, highlighted, lock, onCellClick, on
     let content = null;
     // Closed cell — solid raised slate tile with subtle top highlight (frosted but opaque)
     let styleClass = cn(
-        "bg-(--tile) hover:bg-[#465981] border-(--tile-line) shadow-[inset_0_1px_0_rgba(255,255,255,0.12),inset_0_-1px_0_rgba(0,0,0,0.25)]",
+        "bg-slate-700/80 hover:bg-slate-600/80 border-slate-500/40 shadow-[inset_0_1px_0_rgba(255,255,255,0.12),inset_0_-1px_0_rgba(0,0,0,0.25)]",
         !inert && PRESSED_CLASS,
     );
 
     if (cell.isOpen) {
         // Open cell — recessed but still solid, calm slate
-        styleClass = "bg-[#131b30] border-[#26314a] shadow-[inset_0_1px_2px_rgba(0,0,0,0.3)]";
+        styleClass = "bg-slate-800/70 border-slate-600/60 shadow-[inset_0_1px_2px_rgba(0,0,0,0.3)]";
         if (cell.isMine) {
             styleClass = "bg-rose-900/40 border-rose-700/40";
             if (cell.flag === 1) {
@@ -126,7 +127,7 @@ const Cell = memo(function Cell({ x, y, cell, highlighted, lock, onCellClick, on
                     'text-teal-300',
                     'text-slate-300',
                 ];
-                content = <span className={`text-sm md:text-base font-extrabold ${colors[cell.neighborCount ?? 0]}`}>{cell.neighborCount}</span>;
+                content = <span className={`text-xs md:text-sm font-bold ${colors[cell.neighborCount ?? 0]}`}>{cell.neighborCount}</span>;
             }
         }
     } else {
@@ -156,7 +157,7 @@ const Cell = memo(function Cell({ x, y, cell, highlighted, lock, onCellClick, on
             animate={CELL_ANIMATE}
             className={cn(
                 cursorClass,
-                "w-full aspect-square border rounded-md flex items-center justify-center select-none transition-colors duration-100",
+                "w-full min-h-0 aspect-square border rounded-md flex items-center justify-center select-none transition-colors duration-100",
                 styleClass
             )}
             style={CELL_STYLE}
@@ -336,14 +337,18 @@ export default function Grid({ grid: serverGrid, roomId, isScanning, onScan, myR
         return () => { boardRef.current = null; detach?.(); };
     }, [gesturesRef]);
 
+    const cols = grid[0]?.length || 0;
+
     return (
         <>
         <div
             {...boardHandlers}
             ref={setBoard}
-            // min-w-max: when the column floor makes the tracks overflow, the board takes the grid's real width,
-            // so the partner cursors (percentages of this element) land on the same cell for everyone.
-            className="game-board relative w-full min-w-max h-full"
+            // minWidth: when the column floor (30px on mobile, PC_MIN_CELL on PC) makes the tracks overflow, the board
+            // takes the grid's real width, so the partner cursors (percentages of this element) land on the same cell
+            // for everyone. (Not min-w-max on PC: the max-content of 1fr tracks would swell the cells.)
+            className="game-board relative w-full h-full"
+            style={{ minWidth: isMobile ? 'max-content' : `${cols * PC_MIN_CELL + (cols - 1) * 4}px` }}
             onMouseMove={handleMouseMove}
             onMouseLeave={handleMouseLeave}
         >
@@ -351,9 +356,10 @@ export default function Grid({ grid: serverGrid, roomId, isScanning, onScan, myR
                 className="grid gap-x-[2px] gap-y-[2px] md:gap-x-1 md:gap-y-[4px]"
                 style={{
                     gridTemplateColumns: isMobile
-                        ? `repeat(${grid[0]?.length || 0}, 30px)`
-                        // 28px floor: wide boards scroll inside .board-scroll instead of shrinking to unusable cells.
-                        : `repeat(${grid[0]?.length || 0}, minmax(28px, 1fr))`
+                        ? `repeat(${cols}, ${MOBILE_CELL}px)`
+                        // 1fr as before Astra: the board's width (page.tsx / VersusGame: .mine-board) sets the cell size,
+                        // down to PC_MIN_CELL, below which the wide boards scroll inside .board-scroll.
+                        : `repeat(${cols}, minmax(${PC_MIN_CELL}px, 1fr))`
                 }}
             >
                 {grid.map((row, y) => (

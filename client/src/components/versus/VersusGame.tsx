@@ -23,6 +23,7 @@ import { cellKey, hexCanReveal, hexCellState, hexMarkTarget, overlayHexGrid, sta
 import { emitWithAck, MARK_ACK_MS, REVEAL_ACK_MS, type AckResult } from "@/utils/ackEmit";
 import { useCellFlow } from "@/utils/useCellFlow";
 import CellMarkMenu from "@/components/CellMarkMenu";
+import { gridHeight, mineBoardStyle } from "@/utils/boardFit";
 import type {
   Account, GridData, HexBoardView, HexCellView, HexLineSegment, HexOrientation, HexSettings,
   OpponentSummary, VersusBoardState, VersusHexState, VersusMatchEnd, VersusMatchStart,
@@ -890,12 +891,7 @@ export default function VersusGame({
     const board = boardRef.current;
     if (!board || !isMs || !msRows || !msCols) return;
     const measure = () => {
-      const gap = isMobile ? 2 : 4;
-      const pad = isMobile ? 12 : 40;
-      const innerW = board.clientWidth - pad;
-      // Same tracks as Grid.tsx: fixed 30px on mobile, minmax(28px, 1fr) above.
-      const cellW = isMobile ? 30 : Math.max(28, (innerW - (msCols - 1) * gap) / msCols);
-      setBoardInnerH(msRows * cellW + (msRows - 1) * gap);
+      setBoardInnerH(gridHeight(board.clientWidth, msCols, msRows, isMobile));
     };
 
     measure();
@@ -1109,9 +1105,6 @@ export default function VersusGame({
     </button>
   );
 
-  // Minesweeper board width: 40px cells + 4px gap + 40px glass padding (same as the solo screen).
-  const msBoardMaxW = msCols ? msCols * 40 + (msCols - 1) * 4 + 40 : 340;
-
   // Banner above the board during the synchronized start of a Full match.
   let cellSyncBanner: { text: string; className: string } | null = null;
   if (cellSyncActive) {
@@ -1230,11 +1223,11 @@ export default function VersusGame({
         {flashReadyActive ? (
           <FlashReadyCard roomId={match.roomId} myReady={startSync.myReady} opponentReady={startSync.opponentReady} />
         ) : isMs ? (
-          <div className="board-slot w-full">
+          <div className="board-slot mine-slot w-full">
             <div
               ref={boardRef}
-              className="board-scroll glass-strong p-1.5 md:p-5 rounded-xl md:rounded-2xl overflow-auto max-h-[calc(100dvh-220px)]"
-              style={{ width: `min(${msBoardMaxW}px, 100%)`, touchAction: "pan-x pan-y" }}
+              className="board-scroll mine-board glass-strong p-1.5 md:p-5 rounded-xl md:rounded-2xl overflow-auto max-h-[calc(100dvh-220px)]"
+              style={mineBoardStyle(msCols, msRows)}
             >
               <div
                 className="relative"

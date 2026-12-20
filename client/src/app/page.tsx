@@ -18,6 +18,7 @@ import { GridData, CellData, GameInitData, Account, IncomingJoinRequest, Incomin
 import { isInfiniteMode, themeFor } from '@/utils/theme';
 import { useSessionStore } from '@/store/session';
 import Grid from '@/components/Grid';
+import { gridHeight, mineBoardStyle } from '@/utils/boardFit';
 import GameContainer from '@/components/GameContainer';
 import MiniMap from '@/components/MiniMap';
 import SocialDrawer from '@/components/SocialDrawer';
@@ -859,20 +860,12 @@ export default function Home() {
   // Measure actual board height from the container width so there's never empty space
   useEffect(() => {
     if (!boardRef.current || !inRoom) return;
-    const GAP = 4; // matches gap-x-1 / gap-y-[4px] in Grid.tsx
     const measure = () => {
       if (!boardRef.current) return;
       const cols = grid[0]?.length || 0;
       const rows = grid.length;
       if (!cols || !rows) return;
-      const isMobile = window.innerWidth < 768;
-      const pad = isMobile ? 12 : 40; // p-1.5 vs p-5
-      const gapX = isMobile ? 2 : GAP; // gap-x-[2px] vs gap-x-1
-      const gapY = gapX;
-      const innerW = boardRef.current.clientWidth - pad;
-      // Same tracks as Grid.tsx: fixed 30px on mobile, minmax(28px, 1fr) above.
-      const cellW = isMobile ? 30 : Math.max(28, (innerW - (cols - 1) * gapX) / cols);
-      setBoardInnerH(rows * cellW + (rows - 1) * gapY);
+      setBoardInnerH(gridHeight(boardRef.current.clientWidth, cols, rows, window.innerWidth < 768));
     };
 
     measure();
@@ -957,9 +950,7 @@ export default function Home() {
     );
   }
 
-  // Board max-width: target 40px cells + 4px gap + 40px glass padding
   const boardCols = grid[0]?.length || 0;
-  const boardMaxW = boardCols ? boardCols * 40 + (boardCols - 1) * 4 + 40 : 340;
   const isInfinite = isInfiniteMode(activeMode);
   const gameTheme = themeFor('minesweeper', isInfinite ? 'infinite' : 'classic', 'coop');
 
@@ -977,7 +968,7 @@ export default function Home() {
       />
 
        {/* GAME BOARD WINDOW */}
-       <div className="board-slot w-full px-1 sm:px-0">
+       <div className="board-slot mine-slot w-full px-1 sm:px-0">
             {/* Glass shell — mobile: scrolls both ways, width capped so the board keeps a margin. */}
             <div
                 ref={boardRef}
@@ -988,8 +979,8 @@ export default function Home() {
                     local.current?.room.speculate(x,y);
                   }
                 } : undefined}
-                className="board-scroll glass-strong p-1.5 md:p-5 rounded-xl md:rounded-2xl overflow-auto max-h-[calc(100dvh-160px)]"
-                style={{ width: `min(${boardMaxW}px, 100%)`, touchAction: 'pan-x pan-y' }}
+                className="board-scroll mine-board glass-strong p-1.5 md:p-5 rounded-xl md:rounded-2xl overflow-auto max-h-[calc(100dvh-160px)]"
+                style={mineBoardStyle(boardCols, grid.length)}
             >
                 {/* Inner clip: height + overflow constrained only during the level-up slide animation. */}
                 <div
