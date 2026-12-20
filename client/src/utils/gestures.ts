@@ -50,6 +50,8 @@ export interface GestureTarget {
     tap: () => void;
     doubleTap?: () => void;
     longPress?: () => void;
+    /** Visual feedback only: true when a finger goes down on the cell, false when that press ends (release, cancel, scroll, pinch). */
+    pressed?: (on: boolean) => void;
 }
 
 export interface GestureController {
@@ -106,6 +108,7 @@ export function createGestureController(): GestureController {
     };
     const cancel = () => {
         clearTimeout(press?.timer);
+        press?.target.pressed?.(false);
         press = null;
         dropPending();
         dropQuiet();
@@ -158,6 +161,7 @@ export function createGestureController(): GestureController {
                 id: pointer.id, x: pointer.x, y: pointer.y, target, longPressed: false,
                 timer: target.longPress ? setTimeout(longPress, LONG_PRESS_MS) : undefined,
             };
+            target.pressed?.(true);
         },
         move(pointer) {
             if (!press || press.id !== pointer.id || press.longPressed) return;
@@ -168,6 +172,7 @@ export function createGestureController(): GestureController {
             if (!press || press.id !== pointer.id) return;
             const { target, longPressed, timer } = press;
             clearTimeout(timer);
+            target.pressed?.(false);
             press = null;
             if (!longPressed) tap(target);
         },

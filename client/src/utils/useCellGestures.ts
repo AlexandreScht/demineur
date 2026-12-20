@@ -55,9 +55,16 @@ export function useCellGestures({ cell, disabled = false, resetKey }: Options) {
                 setMenu({ key, anchor: { left, top, width, height }, resetKey: board });
                 try { navigator.vibrate?.(VIBRATION_MS); } catch {}
             };
+            // Immediate "pressed" look, straight on the element (no React render, nothing sent, nothing opened).
+            // A cell still waiting for the server's answer (`data-pending`, see utils/cellFlow.ts) stays pressed.
+            const pressed = (on: boolean) => {
+                if (on) element.setAttribute('data-pressed', '');
+                else if (!element.hasAttribute('data-pending')) element.removeAttribute('data-pressed');
+            };
             return {
                 key, tap: gesture.tap, doubleTap: gesture.secondary,
                 longPress: gesture.mark ? openMenu : undefined,
+                pressed,
             };
         };
         const onDown = (e: PointerEvent) => {
