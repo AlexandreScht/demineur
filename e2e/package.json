@@ -1,0 +1,12 @@
+{
+  "name": "deminor-e2e",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node suite.mjs"
+  },
+  "dependencies": {
+    "socket.io-client": "4.8.4"
+  }
+}

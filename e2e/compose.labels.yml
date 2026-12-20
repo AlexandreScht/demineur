@@ -1,0 +1,10 @@
+services:
+  db:
+    labels:
+      claude.session: e2e
+  server:
+    labels:
+      claude.session: e2e
+  client:
+    labels:
+      claude.session: e2e
