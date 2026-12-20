@@ -20,11 +20,10 @@ export default function ConnectionBadge() {
 
     return (
         <>
-            {/* right-16: leaves room for the global settings button (bottom-4 right-4) */}
             <div
                 role="status"
                 aria-label={`Serveur : ${label}`}
-                className="hidden md:flex fixed bottom-4 right-16 text-xs text-slate-500 items-center gap-2 glass px-3 py-1.5 rounded-full"
+                className="connection hidden md:flex fixed bottom-6 right-20 text-xs text-slate-200 items-center gap-2 glass px-3 py-1.5 rounded-full"
             >
                 <span className={`w-2 h-2 rounded-full ${DOT[level]}`} />
                 Serveur : {label}
@@ -33,8 +32,9 @@ export default function ConnectionBadge() {
                 <span
                     role="status"
                     aria-label={`Serveur : ${label}`}
-                    className={`md:hidden fixed z-40 w-2.5 h-2.5 rounded-full pointer-events-none ${DOT[level]}`}
-                    style={{ top: 'max(0.5rem, env(safe-area-inset-top))', right: 'max(0.5rem, env(safe-area-inset-right))' }}
+                    className={`md:hidden fixed z-40 ring-2 ring-slate-950 w-3 h-3 rounded-full pointer-events-none ${DOT[level]}`}
+                    // À cheval sur le coin haut droit du HUD, comme un badge : ne couvre ni ses commandes ni le plateau.
+                    style={{ top: 'max(2px, env(safe-area-inset-top))', right: 'max(2px, env(safe-area-inset-right))' }}
                 />
             )}
         </>
