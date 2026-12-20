@@ -4,8 +4,18 @@ const { db } = require('../db');
 const { users } = require('../db/schema');
 const { eq, and } = require('drizzle-orm');
 const {
-  createRoom, getLiveRoom, deleteRoom, addMember, removeMember,
+  createRoom, getLiveRoom, deleteRoom, addMember, removeMember, emitRoomPresence,
 } = require('../rooms');
+const { socketIdSupportsDeltas } = require('../deltaSupport');
+const { createIntervalGate } = require('../rateLimit');
+const { ProgressThrottle } = require('../versus/progressThrottle');
+const { reply } = require('../ack');
+
+// versus:opponent_progress : au plus un envoi par joueur et par fenêtre (les changements de plateau, de
+// manche, de vies, de vie/mort et de connexion partent toujours immédiatement).
+const PROGRESS_MIN_INTERVAL_MS = 150;
+// Une demande de resynchronisation renvoie l'état complet : pas plus d'une par seconde et par socket.
+const RESYNC_MIN_INTERVAL_MS = 1000;
 
 // No gameType/roomKind columns on purpose: stays valid if migration 0003 has not run.
 const CLEARED_ROOM_FIELDS = { currentRoomId: null, gameMode: null, gameDifficulty: null, gameLevel: null };
@@ -52,6 +62,21 @@ function emitToPlayer(io, player, event, payload) {
   for (const sId of player.socketIds) io.to(sId).emit(event, payload);
 }
 
+// Événement portant un état complet : les sockets « deltas » reçoivent en plus la révision de base
+// (`rev`) à partir de laquelle appliquer les versus:delta suivants ; les autres, le payload d'avant.
+function emitStateToPlayer(io, player, event, payload) {
+  if (!player) return;
+  let withRev = null;
+  for (const sId of player.socketIds) {
+    if (socketIdSupportsDeltas(io, sId)) {
+      withRev ??= { ...payload, rev: player.rev };
+      io.to(sId).emit(event, withRev);
+    } else {
+      io.to(sId).emit(event, payload);
+    }
+  }
+}
+
 function emitLobbyState(io, match) {
   const payload = match.getLobbyState();
   for (const player of match.players.values()) emitToPlayer(io, player, 'versus:lobby_state', payload);
@@ -73,7 +98,7 @@ function buildMatchStartPayload(match, player) {
 
 function emitMatchStart(io, match) {
   for (const player of match.players.values()) {
-    emitToPlayer(io, player, 'versus:match_start', buildMatchStartPayload(match, player));
+    emitStateToPlayer(io, player, 'versus:match_start', buildMatchStartPayload(match, player));
   }
 }
 
@@ -84,13 +109,37 @@ function emitMatchEnd(io, match) {
   emitLobbyState(io, match);
 }
 
-function emitOpponentProgress(io, match, accountKey) {
+const progressThrottles = new WeakMap(); // match -> ProgressThrottle (une porte par joueur observé)
+
+function progressThrottleOf(match) {
+  let throttle = progressThrottles.get(match);
+  if (!throttle) {
+    throttle = new ProgressThrottle({ minIntervalMs: PROGRESS_MIN_INTERVAL_MS });
+    progressThrottles.set(match, throttle);
+  }
+  return throttle;
+}
+
+// Tout sauf le pourcentage : un changement ici n'est jamais retardé.
+function progressSignature({ progressPct, ...structural }) {
+  return JSON.stringify(structural);
+}
+
+// L'adversaire voit en permanence où en est `accountKey` (plateau, manches, vies, %). Les simples
+// avancements du % sont regroupés (émission finale garantie) ; `immediate` force l'envoi.
+function emitOpponentProgress(io, match, accountKey, { immediate = false } = {}) {
   const opp = match.getOpponent(accountKey);
   if (!opp) return;
-  emitToPlayer(io, opp, 'versus:opponent_progress', {
-    roomId: match.roomId,
-    opponent: match.getPlayerProgress(accountKey),
-  });
+  const send = () => {
+    const opponent = match.getPlayerProgress(accountKey);
+    // Envoi différé : le joueur a pu quitter le salon entre-temps (une exception ici tuerait le process).
+    if (!opponent) return null;
+    emitToPlayer(io, opp, 'versus:opponent_progress', { roomId: match.roomId, opponent });
+    return progressSignature(opponent);
+  };
+  const current = match.getPlayerProgress(accountKey);
+  if (!current) return;
+  progressThrottleOf(match).push(accountKey, progressSignature(current), send, { force: immediate });
 }
 
 function hasConnectedPlayer(match) {
@@ -101,6 +150,7 @@ function hasConnectedPlayer(match) {
 }
 
 function disposeRoom(match) {
+  progressThrottles.get(match)?.cancel();
   match.cleanup();
   deleteRoom(match.roomId);
 }
@@ -175,7 +225,37 @@ function leaveVersusMatch(io, match, accountKey, socketId) {
 
 // --- Gameplay result fan-out ---
 
-function dispatchActionResult(io, match, accountKey, res) {
+// Résultat d'une action ordinaire (clic, marque, scan, indice) : les sockets « deltas » reçoivent
+// seulement ce qui change (versus:delta), les autres l'état complet comme avant. Les cas qui touchent
+// plus que les cases listées (mort avec sursis, plateau suivant, fin de partie) passent par l'état complet.
+function emitActionState(io, match, player, res, touched) {
+  const { roomId } = match;
+  const accountKey = player.accountKey;
+  const deltaIds = [];
+  const legacyIds = [];
+  for (const sId of player.socketIds) {
+    (touched && !res.overtimeStarted && socketIdSupportsDeltas(io, sId) ? deltaIds : legacyIds).push(sId);
+  }
+  if (deltaIds.length > 0) {
+    const delta = { roomId, ...match.buildDelta(accountKey, touched, res) };
+    for (const sId of deltaIds) io.to(sId).emit('versus:delta', delta);
+  }
+  if (legacyIds.length > 0) {
+    const payload = {
+      roomId,
+      boardIndex: player.boardIndex,
+      state: match.getPlayerState(accountKey),
+      ...(res.exploded !== undefined ? { exploded: res.exploded } : {}),
+      ...(res.lastHint ? { lastHint: res.lastHint } : {}),
+    };
+    // Une socket « deltas » qui reçoit ici l'état complet (sursis) repart de la bonne révision.
+    for (const sId of legacyIds) {
+      io.to(sId).emit('versus:state_update', socketIdSupportsDeltas(io, sId) ? { ...payload, rev: player.rev } : payload);
+    }
+  }
+}
+
+function dispatchActionResult(io, match, accountKey, res, touched = null) {
   if (!res || !res.ok) return;
   const player = match.players.get(accountKey);
   const roomId = match.roomId;
@@ -193,7 +273,7 @@ function dispatchActionResult(io, match, accountKey, res) {
 
   if (res.startGo) {
     for (const p of match.players.values()) {
-      emitToPlayer(io, p, 'versus:start_sync_go', {
+      emitStateToPlayer(io, p, 'versus:start_sync_go', {
         roomId,
         boardIndex: 0,
         state: match.getPlayerState(p.accountKey),
@@ -204,37 +284,35 @@ function dispatchActionResult(io, match, accountKey, res) {
   }
 
   if (res.matchEnd) {
-    emitToPlayer(io, player, 'versus:state_update', {
+    emitStateToPlayer(io, player, 'versus:state_update', {
       roomId,
       boardIndex: player.boardIndex,
       state: match.getPlayerState(accountKey),
       ...(res.exploded !== undefined ? { exploded: res.exploded } : {}),
     });
     emitMatchEnd(io, match);
-    emitOpponentProgress(io, match, accountKey);
+    emitOpponentProgress(io, match, accountKey, { immediate: true });
     return;
   }
 
   if (res.boardAdvanced) {
-    emitToPlayer(io, player, 'versus:board_advance', {
+    emitStateToPlayer(io, player, 'versus:board_advance', {
       roomId,
       boardIndex: res.boardIndex,
       boardsCleared: res.boardsCleared,
       rewards: res.rewards || null,
       state: match.getPlayerState(accountKey),
     });
-    emitOpponentProgress(io, match, accountKey);
+    emitOpponentProgress(io, match, accountKey, { immediate: true });
+    // The player now plays N: compute N+1 in a worker. Only fills the server-side cache; its view is
+    // sent when (and only when) a player completes N.
+    match.prefetchBoard(res.boardIndex + 1);
     return;
   }
 
-  emitToPlayer(io, player, 'versus:state_update', {
-    roomId,
-    boardIndex: player.boardIndex,
-    state: match.getPlayerState(accountKey),
-    ...(res.exploded !== undefined ? { exploded: res.exploded } : {}),
-    ...(res.lastHint ? { lastHint: res.lastHint } : {}),
-  });
-  emitOpponentProgress(io, match, accountKey);
+  emitActionState(io, match, player, res, touched);
+  // Une mort qui ouvre le sursis est un changement d'état (alive, vies) : envoi immédiat.
+  emitOpponentProgress(io, match, accountKey, { immediate: Boolean(res.overtimeStarted) });
   if (res.overtimeStarted) {
     for (const participant of match.players.values()) {
       emitToPlayer(io, participant, 'versus:overtime_started', { roomId, ...match.getOvertimeFor(participant.accountKey) });
@@ -276,6 +354,7 @@ async function handleVersusJoin(io, socket, ctx, rawArgs) {
     }
     removeMember(r, socket.id);
     socket.leave(r);
+    emitRoomPresence(io, r); // une salle coop quittée : le partenaire cesse d'émettre ses curseurs
   }
   socket.join(roomId);
   addMember(roomId, socket.id, { accountKey, role: res.player.role });
@@ -293,10 +372,12 @@ async function handleVersusJoin(io, socket, ctx, rawArgs) {
   }
 
   emitLobbyState(io, match);
+  // Lobby full: the match can start at any moment, compute its first board in a worker meanwhile.
+  if (!res.reconnected && match.status === 'waiting' && match.players.size === 2) match.prefetchBoard(0);
 
   if (res.reconnected && match.status === 'playing') {
-    emitToPlayer(io, res.player, 'versus:match_start', buildMatchStartPayload(match, res.player));
-    emitOpponentProgress(io, match, accountKey);
+    emitStateToPlayer(io, res.player, 'versus:match_start', buildMatchStartPayload(match, res.player));
+    emitOpponentProgress(io, match, accountKey, { immediate: true });
   } else if (res.reconnected && match.status === 'finished') {
     emitToPlayer(io, res.player, 'versus:match_end', match.getMatchEndPayloadFor(accountKey));
   }
@@ -329,7 +410,7 @@ function handleVersusDisconnect(io, socket, ctx, affectedRoomIds) {
           emitMatchEnd(io, match);
           if (!hasConnectedPlayer(match)) disposeRoom(match);
         });
-        emitOpponentProgress(io, match, player.accountKey);
+        emitOpponentProgress(io, match, player.accountKey, { immediate: true });
       } else {
         dropStaleRematch(player);
       }
@@ -357,13 +438,18 @@ function registerVersusHandlers(io, socket, ctx) {
     }
   };
 
+  // `ack` (optionnel) : { ok } une fois l'état à jour émis ; refusé (départ non synchronisé, case ouverte…) ou
+  // sans effet : { ok: false, reason }, et le client annule alors sa marque optimiste.
   const onAction = (event, run) => {
-    socket.on(event, guard(event, (payload) => {
+    socket.on(event, guard(event, (payload, ack) => {
       const { roomId, ...rest } = payload || {};
       const mctx = getMemberContext(socket, roomId);
-      if (!mctx) return;
+      if (!mctx) return reply(ack, false, 'NOT_FOUND');
       mctx.room.lastActivity = Date.now();
-      dispatchActionResult(io, mctx.match, mctx.accountKey, run(mctx.match, mctx.accountKey, rest));
+      const touched = []; // cases modifiées par l'action, pour le versus:delta
+      const res = run(mctx.match, mctx.accountKey, rest, touched);
+      dispatchActionResult(io, mctx.match, mctx.accountKey, res, touched);
+      reply(ack, Boolean(res && res.ok), res && (res.reason || (res.ignored ? 'IGNORED' : undefined)));
     }));
   };
 
@@ -380,6 +466,7 @@ function registerVersusHandlers(io, socket, ctx) {
       masterSeed: ctx.masterSeed,
       disconnectGraceMs: ctx.disconnectGraceMs,
       overtimeMsOverride: ctx.overtimeMsOverride,
+      runTask: ctx.runTask,
       onOvertimeExpire: () => {
         emitMatchEnd(io, match);
         if (!hasConnectedPlayer(match)) disposeRoom(match);
@@ -429,15 +516,34 @@ function registerVersusHandlers(io, socket, ctx) {
     mctx.room.lastActivity = Date.now();
     emitLobbyState(io, mctx.match);
     emitMatchStart(io, mctx.match);
+    mctx.match.prefetchBoard(1);
   }));
 
   onAction('versus:start_ready', (match, key) => match.markFlashReady(key));
-  onAction('versus:ms_click', (match, key, { x, y }) => match.msClick(key, x, y));
-  onAction('versus:ms_flag', (match, key, { x, y, mark }) => match.msFlag(key, x, y, mark));
-  onAction('versus:ms_scan', (match, key, { x, y }) => match.msScan(key, x, y));
-  onAction('versus:hex_reveal', (match, key, { col, row }) => match.hexReveal(key, col, row));
-  onAction('versus:hex_flag', (match, key, { col, row, mark }) => match.hexFlag(key, col, row, mark));
+  onAction('versus:ms_click', (match, key, { x, y }, touched) => match.msClick(key, x, y, touched));
+  onAction('versus:ms_flag', (match, key, { x, y, mark }, touched) => match.msFlag(key, x, y, mark, touched));
+  onAction('versus:ms_scan', (match, key, { x, y }, touched) => match.msScan(key, x, y, touched));
+  onAction('versus:hex_reveal', (match, key, { col, row }, touched) => match.hexReveal(key, col, row, touched));
+  onAction('versus:hex_flag', (match, key, { col, row, mark }, touched) => match.hexFlag(key, col, row, mark, touched));
   onAction('versus:hex_hint', (match, key) => match.hexHint(key));
+
+  // Un client « deltas » qui détecte un trou de révision (ou ne reconnaît plus l'état) redemande l'état complet.
+  const allowResync = createIntervalGate(RESYNC_MIN_INTERVAL_MS, ctx.now || Date.now);
+  socket.on('versus:resync', guard('versus:resync', ({ roomId } = {}) => {
+    const mctx = getMemberContext(socket, roomId);
+    if (!mctx || !allowResync()) return;
+    const { match, player, accountKey } = mctx;
+    if (match.status === 'playing') {
+      socket.emit('versus:state_update', {
+        roomId,
+        boardIndex: player.boardIndex,
+        state: match.getPlayerState(accountKey),
+        rev: player.rev,
+      });
+    } else if (match.status === 'finished') {
+      socket.emit('versus:match_end', match.getMatchEndPayloadFor(accountKey));
+    }
+  }));
 
   socket.on('versus:forfeit', guard('versus:forfeit', ({ roomId } = {}) => {
     const mctx = getMemberContext(socket, roomId);
@@ -453,7 +559,12 @@ function registerVersusHandlers(io, socket, ctx) {
     if (!res.ok) return;
     mctx.room.lastActivity = Date.now();
     emitLobbyState(io, mctx.match);
-    if (res.restarted) emitMatchStart(io, mctx.match);
+    if (res.restarted) {
+      emitMatchStart(io, mctx.match);
+      mctx.match.prefetchBoard(1);
+    } else {
+      mctx.match.prefetchRematch();
+    }
   }));
 
   socket.on('versus:leave_room', guard('versus:leave_room', async (a, b, c) => {

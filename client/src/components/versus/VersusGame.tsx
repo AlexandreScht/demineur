@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { RefObject } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -13,11 +13,15 @@ import Grid from "@/components/Grid";
 import MiniMap from "@/components/MiniMap";
 import HexMiniMap from "@/components/HexMiniMap";
 import SocialDrawer from "@/components/SocialDrawer";
+import ConnectionBadge from "@/components/ConnectionBadge";
 import NotificationStack, { type NotificationStackProps } from "@/components/NotificationStack";
 import { useSessionStore } from "@/store/session";
 import { hasValidHexGrid, hexMark, normalizeHexView, resolveHexLineSegments } from "@/utils/hexView";
 import { closedCellGesture, parseCellKey, type CellGesture, type CellMark } from "@/utils/gestures";
 import { useCellGestures } from "@/utils/useCellGestures";
+import { cellKey, hexCanReveal, hexCellState, hexMarkTarget, overlayHexGrid, startBlocksMarks } from "@/utils/cellRules";
+import { emitWithAck, MARK_ACK_MS, REVEAL_ACK_MS, type AckResult } from "@/utils/ackEmit";
+import { useCellFlow } from "@/utils/useCellFlow";
 import CellMarkMenu from "@/components/CellMarkMenu";
 import type {
   Account, GridData, HexBoardView, HexCellView, HexLineSegment, HexOrientation, HexSettings,
@@ -49,6 +53,9 @@ export interface VersusGameProps {
 }
 
 type LastHint = NonNullable<VersusGameProps["lastHint"]>;
+
+// The board is locked (match over, transition, eliminated): nothing leaves, nothing is shown.
+const REFUSED: Promise<AckResult> = Promise.resolve({ ok: false });
 
 // === Hex geometry (identical to HexGame.tsx) ===
 const SQRT3 = Math.sqrt(3);
@@ -198,29 +205,40 @@ interface VersusHexBoardProps {
   /** Synchronized start (Full): only this cell is clickable, and only until `lockReady`. */
   lockToCell?: { col: number; row: number } | null;
   lockReady?: boolean;
+  /** The server refuses marks until the synchronized start is done: nothing is shown nor sent. */
+  marksLocked?: boolean;
   /** Changes with the board (next board of the match). */
   resetKey: number;
 }
 
 function VersusHexBoard({
   view, settings, roomId, disabled, mobileFlagMode, isMobile, isExploding, hintKey, startCell, scrollRef,
-  lockToCell = null, lockReady = false, resetKey,
+  lockToCell = null, lockReady = false, marksLocked = false, resetKey,
 }: VersusHexBoardProps) {
-  const { orient, grid, gameState, minesPlaced } = view;
+  const { orient, gameState, minesPlaced } = view;
   const showConsecutive = settings?.showConsecutive ?? true;
 
+  // Actions in flight (utils/cellFlow.ts): a revealed cell looks pressed until the server answers, a mark shows at
+  // once and is rolled back if the server refuses it. The server's view stays the truth; no reveal is ever anticipated.
+  const { flow, marks } = useCellFlow({
+    cellState: key => hexCellState(view.grid, key),
+    root: scrollRef,
+    view: view.grid,
+    resetKey: `${roomId}|${resetKey}`,
+    canSend: () => socket.connected,
+  });
+  const grid = useMemo(() => overlayHexGrid(view.grid, marks), [view.grid, marks]);
+
   const reveal = (col: number, row: number) => {
-    const cell = grid[col]?.[row];
-    if (!cell || disabled) return;
-    if (gameState === "won" || gameState === "lost" || !cell.active || cell.revealed || cell.flagged || cell.questioned) return;
-    socket.emit("versus:hex_reveal", { roomId, col, row });
+    if (disabled || !hexCanReveal(grid[col]?.[row], gameState)) return;
+    flow.press(cellKey(col, row), () => emitWithAck(socket, "versus:hex_reveal", { roomId, col, row }, REVEAL_ACK_MS));
   };
 
   const flag = (col: number, row: number, mark?: CellMark) => {
-    const cell = grid[col]?.[row];
-    if (!cell || disabled) return;
-    if (gameState === "idle" || gameState === "won" || gameState === "lost" || !cell.active || cell.revealed) return;
-    socket.emit("versus:hex_flag", { roomId, col, row, mark });
+    if (disabled || marksLocked || lockToCell != null) return;
+    const target = hexMarkTarget(grid[col]?.[row], gameState, mark);
+    if (target === null) return;
+    flow.mark(cellKey(col, row), target, () => emitWithAck(socket, "versus:hex_flag", { roomId, col, row, mark: target }, MARK_ACK_MS));
   };
 
   // Touch and pen gestures (the mouse keeps the click / contextmenu handlers of the cells).
@@ -435,7 +453,7 @@ function VersusHexBoard({
                           cursor: lockOut ? "not-allowed" : cell.revealed || lockTargetReady ? "default" : "pointer",
                           transition: "fill 0.12s, stroke 0.12s",
                         }}
-                        className={!cell.revealed && !cell.flagged && !cell.questioned && !lockOut && !lockTargetReady ? "hover:brightness-[1.5]" : ""}
+                        className={!cell.revealed && !cell.flagged && !cell.questioned && !lockOut && !lockTargetReady ? "hover:brightness-[1.5] data-pressed:brightness-[0.7]" : ""}
                         onClick={() => {
                           if (lockOut || lockTargetReady) return;
                           reveal(col, row);
@@ -1241,9 +1259,14 @@ export default function VersusGame({
                     highlightCell={msStartMarker}
                     lockToCell={cellSyncActive ? (msState.startCell ?? null) : null}
                     lockReady={cellSyncActive ? startSync.myReady : false}
-                    onCellClick={(x, y) => { if (canInteractRef.current) socket.emit("versus:ms_click", { roomId: match.roomId, x, y }); }}
-                    onCellFlag={(x, y, mark) => { if (canInteractRef.current) socket.emit("versus:ms_flag", { roomId: match.roomId, x, y, mark }); }}
-                    onCellScan={(x, y) => { if (canInteractRef.current) socket.emit("versus:ms_scan", { roomId: match.roomId, x, y }); }}
+                    optimistic
+                    marksLocked={startBlocksMarks(startSync)}
+                    onCellClick={(x, y) => canInteractRef.current
+                      ? emitWithAck(socket, "versus:ms_click", { roomId: match.roomId, x, y }, REVEAL_ACK_MS) : REFUSED}
+                    onCellFlag={(x, y, mark) => canInteractRef.current
+                      ? emitWithAck(socket, "versus:ms_flag", { roomId: match.roomId, x, y, mark }, MARK_ACK_MS) : REFUSED}
+                    onCellScan={(x, y) => canInteractRef.current
+                      ? emitWithAck(socket, "versus:ms_scan", { roomId: match.roomId, x, y }, REVEAL_ACK_MS) : REFUSED}
                   />
                 </motion.div>
               </div>
@@ -1263,6 +1286,7 @@ export default function VersusGame({
             scrollRef={hexBoardRef}
             lockToCell={cellSyncActive ? (hexState.startCell ?? null) : null}
             lockReady={cellSyncActive ? startSync.myReady : false}
+            marksLocked={startBlocksMarks(startSync)}
             resetKey={boardIndex}
           />
         ) : (
@@ -1357,6 +1381,7 @@ export default function VersusGame({
             {notificationProps && <NotificationStack inGame={true} {...notificationProps} />}
           </>
         )}
+        <ConnectionBadge />
       </div>
     </GameContainer>
   );

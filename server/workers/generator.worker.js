@@ -29,6 +29,10 @@ const handlers = {
     });
     return { grid: game.grid, minesCount: game.minesCount, meta };
   },
+  // Versus board (Full / Flash, Minesweeper / Hexcells): same code as VersusMatch's synchronous fallback.
+  'versus:board'(payload) {
+    return require('../versus/match').VersusMatch.generateBlueprint(payload);
+  },
   'hex:generate': notImplemented('hex:generate'),
   'flash:generate': notImplemented('flash:generate'),
 };

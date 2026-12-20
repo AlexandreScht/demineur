@@ -2,9 +2,15 @@
 
 const MinesweeperGame = require('../gameLogic');
 const { HexcellsGame, DEFAULT_SETTINGS, PRESETS } = require('../hexGameLogic');
-const { toGridView } = require('../views');
+const { toGridView, toCellView } = require('../views');
 const { createRng, randomSeed, randInt } = require('../rng');
 const { generateFlashMinesweeper, generateFlashHexcells } = require('../flash/flashGenerator');
+const { runTask: poolRunTask } = require('../workers/pool');
+const { sanitizeHexSettings } = require('../limits');
+
+// Board prefetch (worker pool): above Flash's 4 s generation deadline, and always behind interactive tasks.
+const PREFETCH_TIMEOUT_MS = 10000;
+const PREFETCH_PRIORITY = -1;
 
 const MINESWEEPER_PRESETS = {
   easy: { rows: 10, cols: 10, mines: 15, scansAvailable: 1 },
@@ -39,8 +45,9 @@ function sanitizeVersusConfig(raw = {}) {
     ? ms.difficulty : 'medium';
   const custom = difficulty === 'custom';
   const preset = MINESWEEPER_PRESETS[difficulty];
-  let rows = custom ? boundedInteger(ms.rows, 16, 5, 40) : integerOverride(ms.rows, preset.rows, 1);
-  let cols = custom ? boundedInteger(ms.cols, 16, 5, 40) : integerOverride(ms.cols, preset.cols, 1);
+  // Mêmes bornes pour un preset surchargé que pour une partie custom : rien n'est alloué au-delà.
+  let rows = custom ? boundedInteger(ms.rows, 16, 5, 40) : integerOverride(ms.rows, preset.rows, 5, 40);
+  let cols = custom ? boundedInteger(ms.cols, 16, 5, 40) : integerOverride(ms.cols, preset.cols, 5, 40);
   if (rows * cols < 6) {
     ({ rows, cols } = preset);
   }
@@ -55,7 +62,7 @@ function sanitizeVersusConfig(raw = {}) {
   const hexSettings = {
     ...DEFAULT_SETTINGS,
     ...(Object.hasOwn(PRESETS, hexPreset) ? PRESETS[hexPreset] : {}),
-    ...rawHexSettings,
+    ...sanitizeHexSettings(rawHexSettings),
   };
   if (style === 'flash') hexSettings.noGuess = true;
 
@@ -84,6 +91,10 @@ function sanitizeVersusConfig(raw = {}) {
 
 function cloneGrid(grid) {
   return structuredClone(grid);
+}
+
+function isBlueprint(value, gameType) {
+  return Boolean(value) && value.gameType === gameType && Array.isArray(value.grid) && value.grid.length > 0;
 }
 
 function findHexStartCell(game) {
@@ -130,6 +141,8 @@ class VersusMatch {
   constructor({
     roomId, hostKey, config, masterSeed, disconnectGraceMs = 30000,
     overtimeMsOverride = null, onOvertimeExpire = null,
+    // (type, payload, { timeoutMs, priority }) => Promise, the worker pool by default; null disables prefetching.
+    runTask = poolRunTask,
   }) {
     this.roomId = roomId;
     this.hostKey = hostKey;
@@ -138,6 +151,15 @@ class VersusMatch {
     this.masterSeed = masterSeed ?? randomSeed();
     this.disconnectGraceMs = disconnectGraceMs;
     this.sharedBoards = new Map();
+    // Boards generated off the event loop and not requested yet, by board seed. getOrCreateBoard() moves
+    // them into sharedBoards: sharedBoards keeps listing only the boards that were actually asked for.
+    this.prefetchedBoards = new Map();
+    this.runTask = runTask;
+    this._inflight = new Map();
+    this._prefetchEpoch = 0;
+    // Annule dans le pool les précalculs encore en file quand ils deviennent inutiles (voir _cancelPrefetch).
+    this._prefetchAbort = new AbortController();
+    this._nextMasterSeed = null;
     this.players = new Map();
     this.startSyncDone = false;
     this.startedAt = null;
@@ -172,6 +194,8 @@ class VersusMatch {
       boardsCleared: 0,
       finalBoardsCleared: null,
       finalProgressPct: null,
+      // Révision de l'état de ce joueur vu par ses clients « deltas » : +1 à chaque versus:delta émis.
+      rev: 0,
       game: null,
       startCell: null,
       startReady: false,
@@ -266,7 +290,7 @@ class VersusMatch {
     });
   }
 
-  _generateMinesweeperBoard(boardIndex, seed) {
+  _generateMinesweeperBoard(boardIndex, seed, previousLastRow = null) {
     const { style, minesweeperConfig: ms } = this.config;
     let game;
     let startCell = null;
@@ -276,10 +300,11 @@ class VersusMatch {
     } else {
       game = this._newMinesweeperGame(ms.rows, ms.cols);
       if (boardIndex > 0 && this.format === 'infinite') {
-        const previous = this.getOrCreateBoard(boardIndex - 1);
-        const previousLastRow = structuredClone(previous.grid[ms.rows - 1]);
-        for (const cell of previousLastRow) cell.isOpen = !cell.isMine;
-        game.initializeNextLevel(previousLastRow, { seed, noGuess: ms.noGuess });
+        const lastRow = structuredClone(
+          previousLastRow ?? this.getOrCreateBoard(boardIndex - 1).grid[ms.rows - 1],
+        );
+        for (const cell of lastRow) cell.isOpen = !cell.isMine;
+        game.initializeNextLevel(lastRow, { seed, noGuess: ms.noGuess });
       } else {
         game.initializeEmptyGrid();
         const safeStart = pickMinesweeperStartCell(ms, seed);
@@ -337,15 +362,112 @@ class VersusMatch {
     };
   }
 
+  _boardSeed(boardIndex, masterSeed = this.masterSeed) {
+    return `${masterSeed}:b:${boardIndex}`;
+  }
+
+  // Pure function of (config, masterSeed, boardIndex[, previous last row]): run synchronously by
+  // getOrCreateBoard() and, through generateBlueprint(), by the worker: same seed, same board.
+  _buildBlueprint(boardIndex, previousLastRow = null) {
+    const seed = this._boardSeed(boardIndex);
+    return this.gameType === 'minesweeper'
+      ? this._generateMinesweeperBoard(boardIndex, seed, previousLastRow)
+      : this._generateHexBoard(boardIndex, seed);
+  }
+
+  // Entry point of the `versus:board` worker task.
+  static generateBlueprint({ config, masterSeed, boardIndex, previousLastRow = null }) {
+    if (!Number.isInteger(boardIndex) || boardIndex < 0) throw new Error('Invalid board index');
+    if (typeof masterSeed !== 'string' && !Number.isFinite(masterSeed)) throw new Error('Invalid master seed');
+    if (previousLastRow !== null && !Array.isArray(previousLastRow)) throw new Error('Invalid previous row');
+    const match = new VersusMatch({
+      roomId: 'worker', hostKey: 'worker', config, masterSeed, runTask: null,
+    });
+    return match._buildBlueprint(boardIndex, previousLastRow);
+  }
+
   getOrCreateBoard(boardIndex) {
     if (!this.sharedBoards.has(boardIndex)) {
-      const seed = `${this.masterSeed}:b:${boardIndex}`;
-      const blueprint = this.gameType === 'minesweeper'
-        ? this._generateMinesweeperBoard(boardIndex, seed)
-        : this._generateHexBoard(boardIndex, seed);
-      this.sharedBoards.set(boardIndex, blueprint);
+      const seed = this._boardSeed(boardIndex);
+      const prefetched = this.prefetchedBoards.get(seed);
+      this.prefetchedBoards.delete(seed);
+      this.sharedBoards.set(boardIndex, prefetched ?? this._buildBlueprint(boardIndex));
     }
     return this.sharedBoards.get(boardIndex);
+  }
+
+  _isBoardReady(boardIndex, masterSeed) {
+    return (masterSeed === this.masterSeed && this.sharedBoards.has(boardIndex))
+      || this.prefetchedBoards.has(this._boardSeed(boardIndex, masterSeed));
+  }
+
+  // Generates a board in the worker pool without touching the event loop; never rejects. Resolves true
+  // when getOrCreateBoard(boardIndex) no longer needs to generate, false otherwise (failure, cancellation,
+  // out of range...): getOrCreateBoard() then stays the synchronous fallback. It only fills prefetchedBoards:
+  // nothing is shown to a player before they actually load the board.
+  prefetchBoard(boardIndex, masterSeed = this.masterSeed) {
+    if (!this.runTask || !Number.isInteger(boardIndex) || boardIndex < 0
+      || (this.format === 'rounds' && boardIndex >= this.config.rounds)) {
+      return Promise.resolve(false);
+    }
+    const seed = this._boardSeed(boardIndex, masterSeed);
+    if (this._inflight.has(seed)) return this._inflight.get(seed);
+    if (this._isBoardReady(boardIndex, masterSeed)) return Promise.resolve(true);
+
+    let previousLastRow = null;
+    if (this.gameType === 'minesweeper' && this.config.style !== 'flash'
+      && this.format === 'infinite' && boardIndex > 0) {
+      // Infini : le plateau N+1 prolonge la dernière ligne de N, qui doit donc déjà exister.
+      const previous = (masterSeed === this.masterSeed ? this.sharedBoards.get(boardIndex - 1) : undefined)
+        ?? this.prefetchedBoards.get(this._boardSeed(boardIndex - 1, masterSeed));
+      if (!previous) return Promise.resolve(false);
+      previousLastRow = previous.grid[this.config.minesweeperConfig.rows - 1];
+    }
+
+    const epoch = this._prefetchEpoch;
+    const current = () => epoch === this._prefetchEpoch;
+    const payload = { config: this.config, masterSeed, boardIndex, previousLastRow };
+    let task;
+    try {
+      task = Promise.resolve(this.runTask('versus:board', payload, {
+        timeoutMs: PREFETCH_TIMEOUT_MS, priority: PREFETCH_PRIORITY, signal: this._prefetchAbort.signal,
+      }));
+    } catch (err) {
+      task = Promise.reject(err);
+    }
+    const promise = task.then((blueprint) => {
+      if (!isBlueprint(blueprint, this.gameType)) throw new Error('Invalid board returned by the worker');
+      if (!current()) return false;
+      if (!this._isBoardReady(boardIndex, masterSeed)) this.prefetchedBoards.set(seed, blueprint);
+      return true;
+    }).catch((err) => {
+      if (current()) {
+        console.warn(`Versus prefetch of board ${boardIndex} failed, falling back to synchronous generation:`,
+          err && err.message ? err.message : err);
+      }
+      return false;
+    }).finally(() => {
+      if (this._inflight.get(seed) === promise) this._inflight.delete(seed);
+    });
+    this._inflight.set(seed, promise);
+    return promise;
+  }
+
+  // Rematch: the next master seed is drawn as soon as the first player asks, so that its board 0 can be
+  // computed while the other player decides; requestRematch() then adopts that seed.
+  prefetchRematch() {
+    if (this.status !== 'finished') return Promise.resolve(false);
+    this._nextMasterSeed ??= randomSeed();
+    return this.prefetchBoard(0, this._nextMasterSeed);
+  }
+
+  // Forgets in-flight prefetches (their result is ignored) and drops the cached boards.
+  _cancelPrefetch() {
+    this._prefetchEpoch += 1;
+    this._prefetchAbort.abort();
+    this._prefetchAbort = new AbortController();
+    this._inflight.clear();
+    this.prefetchedBoards.clear();
   }
 
   loadBoardForPlayer(player, boardIndex) {
@@ -399,7 +521,7 @@ class VersusMatch {
     for (const player of this.players.values()) {
       Object.assign(player, {
         boardIndex: 0, boardsCleared: 0, finalBoardsCleared: null, finalProgressPct: null,
-        alive: true, rematchWanted: false, game: null, startReady: false,
+        rev: 0, alive: true, rematchWanted: false, game: null, startReady: false,
       });
       this.loadBoardForPlayer(player, 0);
     }
@@ -524,7 +646,9 @@ class VersusMatch {
     this.onOvertimeExpire?.(matchEnd);
   }
 
-  msClick(accountKey, x, y) {
+  // `touched` (optionnel) : tableau où l'action range les cases qu'elle vient de modifier, pour buildDelta().
+  // Les valeurs de retour des actions ne changent pas.
+  msClick(accountKey, x, y, touched = null) {
     if (!this.startSyncDone && this.config.style === 'flash') return { ok: false, reason: 'START_LOCKED' };
     const player = this._activePlayer(accountKey, 'minesweeper');
     if (!player) return { ok: false };
@@ -550,33 +674,37 @@ class VersusMatch {
       game.hp -= 1;
       game.grid[y][x].isOpen = true;
       if (game.hp <= 0) return this._handleDeath(player);
+      touched?.push(game.grid[y][x]);
       return { ok: true, exploded: true, boardAdvanced: false };
     }
     if (changes.length === 0) return { ok: false, ignored: true };
+    touched?.push(...changes);
     if (game.checkWin()) return this._handleBoardCleared(player);
     return { ok: true, exploded: false, boardAdvanced: false };
   }
 
-  msFlag(accountKey, x, y, mark) {
+  msFlag(accountKey, x, y, mark, touched = null) {
     if (!this.startSyncDone) return { ok: false, reason: 'START_LOCKED' };
     const player = this._activePlayer(accountKey, 'minesweeper');
     if (!player) return { ok: false };
-    if (!Number.isInteger(x) || !Number.isInteger(y) || !player.game.toggleFlag(x, y, mark)) {
-      return { ok: false, ignored: true };
-    }
+    const cell = Number.isInteger(x) && Number.isInteger(y) ? player.game.toggleFlag(x, y, mark) : null;
+    if (!cell) return { ok: false, ignored: true };
+    touched?.push(cell);
     return { ok: true };
   }
 
-  msScan(accountKey, x, y) {
+  msScan(accountKey, x, y, touched = null) {
     if (!this.startSyncDone) return { ok: false, reason: 'START_LOCKED' };
     const player = this._activePlayer(accountKey, 'minesweeper');
     if (!player) return { ok: false };
     if (!Number.isInteger(x) || !Number.isInteger(y)) return { ok: false, ignored: true };
     const scan = player.game.scanCell(x, y);
-    return scan ? { ok: true, scan } : { ok: false, ignored: true };
+    if (!scan) return { ok: false, ignored: true };
+    touched?.push(scan.cell);
+    return { ok: true, scan };
   }
 
-  hexReveal(accountKey, col, row) {
+  hexReveal(accountKey, col, row, touched = null) {
     if (!this.startSyncDone && this.config.style === 'flash') return { ok: false, reason: 'START_LOCKED' };
     const player = this._activePlayer(accountKey, 'hexcells');
     if (!player) return { ok: false };
@@ -599,16 +727,19 @@ class VersusMatch {
 
     const result = player.game.reveal(col, row);
     if (result.ignored) return { ok: false, ignored: true };
+    touched?.push(...result.changes);
     if (result.lost) return this._handleDeath(player);
     if (result.won) return this._handleBoardCleared(player);
     return { ok: true, exploded: Boolean(result.hitMine), boardAdvanced: false };
   }
 
-  hexFlag(accountKey, col, row, mark) {
+  hexFlag(accountKey, col, row, mark, touched = null) {
     if (!this.startSyncDone) return { ok: false, reason: 'START_LOCKED' };
     const player = this._activePlayer(accountKey, 'hexcells');
     if (!player) return { ok: false };
-    return player.game.toggleFlag(col, row, mark) ? { ok: true } : { ok: false, ignored: true };
+    if (!player.game.toggleFlag(col, row, mark)) return { ok: false, ignored: true };
+    touched?.push(player.game.grid[col][row]);
+    return { ok: true };
   }
 
   hexHint(accountKey) {
@@ -673,7 +804,8 @@ class VersusMatch {
     if (this.players.size !== 2 || !this.getOpponent(accountKey).rematchWanted) {
       return { ok: true, restarted: false };
     }
-    this.masterSeed = randomSeed();
+    this.masterSeed = this._nextMasterSeed ?? randomSeed();
+    this._nextMasterSeed = null;
     this.sharedBoards.clear();
     this.status = 'waiting';
     this.start();
@@ -681,6 +813,7 @@ class VersusMatch {
   }
 
   cleanup() {
+    this._cancelPrefetch();
     clearTimeout(this.overtimeTimer);
     this.overtimeTimer = null;
     for (const player of this.players.values()) {
@@ -722,6 +855,33 @@ class VersusMatch {
       hintsLeft: game.hintsLeft, maxHints: game.initialHints, startCell, boardIndex, boardsCleared,
       progressPct, startSync,
     };
+  }
+
+  // Corps de `versus:delta` pour la dernière action « ordinaire » du joueur (ni plateau suivant, ni mort,
+  // ni fin de manche : ces cas renvoient l'état complet). `touched` : cases modifiées par l'action (voir
+  // msClick & co), `res` : son résultat. Appliqué à l'état précédent, il redonne getPlayerState().
+  // Seules les vues publiques des cases partent : une case fermée n'expose jamais mine ni nombre.
+  buildDelta(accountKey, touched, res = {}) {
+    const player = this.players.get(accountKey);
+    if (!player?.game) return null;
+    const { game, boardIndex } = player;
+    const cells = [...new Set(touched)];
+    player.rev += 1;
+    const delta = { boardIndex, rev: player.rev };
+    if (this.gameType === 'minesweeper') {
+      delta.changes = cells.map(cell => toCellView(cell));
+      if (res.exploded) delta.hp = game.hp;
+      if (res.scan) delta.scansAvailable = res.scan.scansAvailable;
+    } else {
+      delta.changes = cells.map(({ col, row }) => game.cellView(col, row));
+      delta.minesLeft = game.minesLeft;
+      if (res.exploded) delta.mistakes = game.mistakes;
+      if (res.lastHint) delta.hintsLeft = game.hintsLeft;
+    }
+    delta.progressPct = this.getProgressPct(player);
+    if (res.exploded) delta.exploded = true;
+    if (res.lastHint) delta.lastHint = res.lastHint;
+    return delta;
   }
 
   getProgressPct(player) {

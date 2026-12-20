@@ -1522,3 +1522,37 @@ for (const gameType of ['minesweeper', 'hexcells']) {
     }
   });
 }
+
+test('rejoindre un Versus depuis une salle coop met à jour la présence de la salle quittée', async () => {
+  const { createRoom, addMember } = require('../rooms');
+  const sockets = setupSockets();
+  const { roomId } = await createLobby(sockets);
+  createRoom({ id: 'COOP01', gameType: 'minesweeper', kind: 'coop', game: {} });
+  addMember('COOP01', 'partner', { accountKey: 'Partenaire#PART', role: 'P1' });
+  addMember('COOP01', 'guest', { accountKey: 'Invité#GUST', role: 'P2' });
+  sockets.guest.socket.rooms.add('COOP01');
+
+  await sockets.guest.receive('join_room', { roomId });
+
+  const presence = sockets.emissions.filter(({ event }) => event === 'room_presence');
+  assert.deepEqual(presence.map(({ target, payload }) => [target, payload]), [
+    ['COOP01', { roomId: 'COOP01', count: 1 }],
+  ]);
+});
+
+test('une progression adverse différée dont le joueur a disparu n’est pas envoyée et ne lève rien', async () => {
+  const sockets = setupSockets();
+  const { roomId, match, p2 } = await startSocketMatch(sockets);
+  unlockSocketStart(sockets, match);
+  const closed = p2.game.grid.flat().filter(cell => !cell.isOpen).slice(0, 2);
+  assert.equal(closed.length, 2);
+  // Premier envoi immédiat, le second (même signature, dans la fenêtre de 150 ms) est différé.
+  for (const { x, y } of closed) sockets.guest.receive('ms_flag', { roomId, x, y, mark: 1 });
+  const progressCount = () => sockets.events('opponent_progress').filter(({ target }) => target === 'host').length;
+  assert.equal(progressCount(), 1);
+
+  match.players.delete(p2.accountKey);
+  await delay(200);
+  assert.equal(progressCount(), 1);
+  match.players.set(p2.accountKey, p2);
+});
