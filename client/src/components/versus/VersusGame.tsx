@@ -893,8 +893,8 @@ export default function VersusGame({
       const gap = isMobile ? 2 : 4;
       const pad = isMobile ? 12 : 40;
       const innerW = board.clientWidth - pad;
-      // Grid uses fixed 30px columns on mobile.
-      const cellW = isMobile ? 30 : (innerW - (msCols - 1) * gap) / msCols;
+      // Same tracks as Grid.tsx: fixed 30px on mobile, minmax(28px, 1fr) above.
+      const cellW = isMobile ? 30 : Math.max(28, (innerW - (msCols - 1) * gap) / msCols);
       setBoardInnerH(msRows * cellW + (msRows - 1) * gap);
     };
 
@@ -1238,7 +1238,8 @@ export default function VersusGame({
             >
               <div
                 className="relative"
-                style={isTransitioning ? { overflow: "hidden", height: boardInnerH || undefined } : undefined}
+                // Clip only vertically: the full width stays scrollable, scrollLeft is kept during the slide.
+                style={isTransitioning ? { overflowY: "clip", height: boardInnerH || undefined } : undefined}
               >
                 <motion.div
                   className={`w-full ${canInteract ? "" : "pointer-events-none"}`}

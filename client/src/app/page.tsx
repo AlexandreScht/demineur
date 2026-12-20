@@ -870,7 +870,8 @@ export default function Home() {
       const gapX = isMobile ? 2 : GAP; // gap-x-[2px] vs gap-x-1
       const gapY = gapX;
       const innerW = boardRef.current.clientWidth - pad;
-      const cellW = (innerW - (cols - 1) * gapX) / cols;
+      // Same tracks as Grid.tsx: fixed 30px on mobile, minmax(28px, 1fr) above.
+      const cellW = isMobile ? 30 : Math.max(28, (innerW - (cols - 1) * gapX) / cols);
       setBoardInnerH(rows * cellW + (rows - 1) * gapY);
     };
 
@@ -993,7 +994,8 @@ export default function Home() {
                 {/* Inner clip: height + overflow constrained only during the level-up slide animation. */}
                 <div
                     className="relative"
-                    style={isTransitioning ? { overflow: 'hidden', height: boardInnerH || undefined } : undefined}
+                    // Clip only vertically: the full width stays scrollable, scrollLeft is kept during the slide.
+                    style={isTransitioning ? { overflowY: 'clip', height: boardInnerH || undefined } : undefined}
                 >
                     <motion.div
                         className={`w-full ${isTransitioning ? 'pointer-events-none' : ''}`}

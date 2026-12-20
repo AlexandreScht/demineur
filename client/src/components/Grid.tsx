@@ -341,7 +341,9 @@ export default function Grid({ grid: serverGrid, roomId, isScanning, onScan, myR
         <div
             {...boardHandlers}
             ref={setBoard}
-            className="game-board relative w-full h-full"
+            // min-w-max: when the column floor makes the tracks overflow, the board takes the grid's real width,
+            // so the partner cursors (percentages of this element) land on the same cell for everyone.
+            className="game-board relative w-full min-w-max h-full"
             onMouseMove={handleMouseMove}
             onMouseLeave={handleMouseLeave}
         >
