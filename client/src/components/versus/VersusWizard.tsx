@@ -658,7 +658,7 @@ export default function VersusWizard({ onCancel, onCreateRoom }: VersusWizardPro
                 </motion.div>
             </AnimatePresence>
 
-            <div className="flex flex-col-reverse min-[420px]:flex-row items-stretch gap-3 mt-2">
+            <div className="flex flex-col min-[420px]:flex-row items-stretch gap-3 mt-2">
                 {step > 1 && (
                     <button
                         type="button"

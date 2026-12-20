@@ -121,7 +121,6 @@ export default function AccountPicker({
                     <input
                         type="text"
                         id="account-pseudo"
-                        aria-label="Pseudo"
                         aria-describedby="pseudo-help"
                         placeholder="Pseudo"
                         value={newPseudoInput}
