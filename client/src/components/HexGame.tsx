@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   ChevronLeft, RotateCcw, Clock, Bomb, Lightbulb, Heart, Sparkles,
@@ -9,13 +9,19 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { socket } from "@/utils/socket";
+import { roomPresence } from "@/utils/roomPresence";
 import { themeFor, THEME_META } from "@/utils/theme";
 import GameContainer from "@/components/GameContainer";
 import HexMiniMap from "@/components/HexMiniMap";
 import SocialDrawer from "@/components/SocialDrawer";
+import ConnectionBadge from "@/components/ConnectionBadge";
 import NotificationStack, { type NotificationStackProps } from "@/components/NotificationStack";
 import { useSessionStore } from "@/store/session";
 import { hexMark, normalizeHexView, resolveHexLineSegments } from "@/utils/hexView";
+import { applyHexDelta, checkRev, revOf, shouldApplyInit, type HexDelta } from "@/utils/deltas";
+import { cellKey, hexCanReveal, hexCellState, hexMarkTarget, overlayHexGrid } from "@/utils/cellRules";
+import { emitWithAck, MARK_ACK_MS, REVEAL_ACK_MS } from "@/utils/ackEmit";
+import { useCellFlow } from "@/utils/useCellFlow";
 import { closedCellGesture, parseCellKey, type CellGesture, type CellMark } from "@/utils/gestures";
 import { useCellGestures } from "@/utils/useCellGestures";
 import CellMarkMenu from "@/components/CellMarkMenu";
@@ -103,6 +109,7 @@ const fmt = (s: number) =>
 
 interface RoomScoped { roomId?: string }
 interface HexUpdateData extends RoomScoped {
+  rev?: number;
   view?: HexBoardView;
   exploded?: unknown;
   mistakes?: number;
@@ -112,7 +119,7 @@ interface HexUpdateData extends RoomScoped {
 interface HexHintResultData extends RoomScoped {
   col?: number; row?: number; action?: string; hintsLeft?: number; none?: boolean;
 }
-interface HexEndData extends RoomScoped { view?: HexBoardView; mistakes?: number }
+interface HexEndData extends RoomScoped { view?: HexBoardView; mistakes?: number; rev?: number }
 interface HexCursorData extends RoomScoped { id: string; x?: number; y?: number; role?: string }
 
 export default function HexGame({
@@ -146,6 +153,10 @@ export default function HexGame({
   const copiedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastCursorEmit = useRef(0);
   const firstInit = useRef(true);
+  // Deltas : révision de la dernière vue complète / du dernier delta appliqué, et date de la dernière demande de resynchronisation.
+  const revRef = useRef<number | null>(revOf(initData));
+  const appliedInitRef = useRef<HexInitData>(initData);
+  const resyncAtRef = useRef(0);
   const boardRef = useRef<HTMLDivElement>(null);
 
   const isInfinite = mode === "infinite";
@@ -153,10 +164,21 @@ export default function HexGame({
   const themeMeta = THEME_META[gameTheme];
 
   const orient: HexOrientation = view.orient;
-  const grid = view.grid;
+  const serverGrid = view.grid;
   const gameState = view.gameState;
   const mistakes = view.mistakes ?? 0;
   const hintsLeft = view.hintsLeft ?? 0;
+
+  // Actions in flight (utils/cellFlow.ts): a revealed cell looks pressed until the server answers, a mark shows at
+  // once and is rolled back if the server refuses it. The server's view stays the truth.
+  const { flow, marks } = useCellFlow({
+    cellState: key => hexCellState(serverGrid, key),
+    root: boardRef,
+    view: serverGrid,
+    resetKey: `${roomId}|${boardEpoch}`,
+    canSend: () => socket.connected,
+  });
+  const grid = useMemo(() => overlayHexGrid(serverGrid, marks), [serverGrid, marks]);
 
   // Track mobile viewport
   useEffect(() => {
@@ -168,6 +190,10 @@ export default function HexGame({
 
   // Apply a fresh init payload (prop change or hex:init_game event).
   const applyInit = useCallback((d: HexInitData) => {
+    if (!shouldApplyInit(appliedInitRef.current, revRef.current, d)) return;
+    appliedInitRef.current = d;
+    revRef.current = revOf(d);
+    resyncAtRef.current = 0;
     setBoardEpoch(n => n + 1);
     setView(prev => d.view ? normalizeHexView(d.view) : prev);
     setSettings(d.settings);
@@ -210,8 +236,34 @@ export default function HexGame({
 
     const onInit = (d: HexInitData) => { if (mine(d)) applyInit(d); };
 
+    // Trou de révision : on redemande la vue complète (au plus une demande par 2 s).
+    const requestResync = () => {
+      const now = Date.now();
+      if (now - resyncAtRef.current < 2000) return;
+      resyncAtRef.current = now;
+      socket.emit("hex:resync", { roomId });
+    };
+
+    const onDelta = (d: HexDelta) => {
+      if (!mine(d)) return;
+      const check = checkRev(revRef.current, d.rev);
+      if (check === "stale") return;
+      if (check === "gap") { requestResync(); return; }
+      revRef.current = d.rev;
+      setView(prev => {
+        const next = applyHexDelta(prev, d);
+        if (next) return next;
+        // Idempotent (limité à une demande par 2 s) : l'updater peut être rejoué.
+        setTimeout(requestResync, 0);
+        return prev;
+      });
+      if (d.exploded) flashExplosion(explodedKey(true));
+    };
+
     const onUpdate = (d: HexUpdateData) => {
       if (!mine(d)) return;
+      revRef.current = revOf(d);
+      resyncAtRef.current = 0;
       setView(prev => {
         const next: HexBoardView = { ...(d.view ? normalizeHexView(d.view) : prev) };
         if (d.mistakes !== undefined) next.mistakes = d.mistakes;
@@ -234,6 +286,7 @@ export default function HexGame({
 
     const onLevelComplete = (d: HexLevelCompleteData) => {
       if (!mine(d)) return;
+      revRef.current = revOf(d);
       setBoardEpoch(n => n + 1);
       setLevel(d.level);
       setScore(d.score);
@@ -248,6 +301,7 @@ export default function HexGame({
 
     const onGameOver = (d: HexEndData) => {
       if (!mine(d)) return;
+      revRef.current = revOf(d);
       setView(prev => ({
         ...(d.view ? normalizeHexView(d.view) : prev),
         gameState: "lost",
@@ -259,6 +313,7 @@ export default function HexGame({
 
     const onGameWin = (d: HexEndData) => {
       if (!mine(d)) return;
+      revRef.current = revOf(d);
       setView(prev => ({
         ...(d.view ? normalizeHexView(d.view) : prev),
         gameState: "won",
@@ -286,6 +341,7 @@ export default function HexGame({
 
     socket.on("hex:init_game", onInit);
     socket.on("hex:update", onUpdate);
+    socket.on("hex:delta", onDelta);
     socket.on("hex:hint_result", onHintResult);
     socket.on("hex:level_complete", onLevelComplete);
     socket.on("hex:game_over", onGameOver);
@@ -295,6 +351,7 @@ export default function HexGame({
     return () => {
       socket.off("hex:init_game", onInit);
       socket.off("hex:update", onUpdate);
+      socket.off("hex:delta", onDelta);
       socket.off("hex:hint_result", onHintResult);
       socket.off("hex:level_complete", onLevelComplete);
       socket.off("hex:game_over", onGameOver);
@@ -319,19 +376,19 @@ export default function HexGame({
   }, [gameState]);
 
   // === Actions ===
+  // Nothing is sent for a cell the server would ignore (open, flagged or "?", finished game) or that is still
+  // waiting for its answer. A reveal is never anticipated: the cell only looks pressed.
   const reveal = useCallback((col: number, row: number) => {
-    const cell = grid[col]?.[row];
-    if (!cell) return;
-    if (gameState === "won" || gameState === "lost" || !cell.active || cell.revealed || cell.flagged || cell.questioned) return;
-    socket.emit("hex:reveal", { roomId, col, row });
-  }, [grid, gameState, roomId]);
+    if (!hexCanReveal(grid[col]?.[row], gameState)) return;
+    flow.press(cellKey(col, row), () => emitWithAck(socket, "hex:reveal", { roomId, col, row }, REVEAL_ACK_MS));
+  }, [grid, gameState, roomId, flow]);
 
+  // The cycle (none, flag, "?") runs on the displayed mark and leaves explicit; an automatic flag cannot be taken off.
   const flag = useCallback((col: number, row: number, mark?: CellMark) => {
-    const cell = grid[col]?.[row];
-    if (!cell) return;
-    if (gameState === "idle" || gameState === "won" || gameState === "lost" || !cell.active || cell.revealed) return;
-    socket.emit("hex:flag", { roomId, col, row, mark });
-  }, [grid, gameState, roomId]);
+    const target = hexMarkTarget(grid[col]?.[row], gameState, mark);
+    if (target === null) return;
+    flow.mark(cellKey(col, row), target, () => emitWithAck(socket, "hex:flag", { roomId, col, row, mark: target }, MARK_ACK_MS));
+  }, [grid, gameState, roomId, flow]);
 
   const useHint = useCallback(() => {
     if (gameState !== "playing" || hintsLeft <= 0) return;
@@ -339,6 +396,8 @@ export default function HexGame({
   }, [gameState, hintsLeft, roomId]);
 
   const handleMouseMove = useCallback((e: React.MouseEvent<HTMLDivElement>) => {
+    // Seul dans la salle : personne ne peut recevoir le curseur (le serveur annonce room_presence).
+    if (!roomPresence.hasPeers(roomId)) return;
     const now = Date.now();
     if (now - lastCursorEmit.current < 35) return;
     const rect = e.currentTarget.getBoundingClientRect();
@@ -350,6 +409,7 @@ export default function HexGame({
   }, [roomId, myRole]);
 
   const leaveBoard = useCallback(() => {
+    if (!roomPresence.hasPeers(roomId)) return;
     socket.emit("hex:cursor_leave", { roomId });
   }, [roomId]);
 
@@ -789,7 +849,7 @@ export default function HexGame({
                             cursor: cell.revealed ? "default" : "pointer",
                             transition: "fill 0.12s, stroke 0.12s",
                           }}
-                          className={!cell.revealed && !cell.flagged && !cell.questioned ? "hover:brightness-[1.5]" : ""}
+                          className={!cell.revealed && !cell.flagged && !cell.questioned ? "hover:brightness-[1.5] data-pressed:brightness-[0.7]" : ""}
                           onClick={() => reveal(col, row)}
                           onContextMenu={e => { e.preventDefault(); flag(col, row); }}
                         />
@@ -1071,6 +1131,7 @@ export default function HexGame({
             {notificationProps && <NotificationStack inGame={true} {...notificationProps} />}
           </>
         )}
+        <ConnectionBadge />
       </div>
     </GameContainer>
   );

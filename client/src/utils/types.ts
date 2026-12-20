@@ -43,6 +43,10 @@ export interface GameInitData {
     infiniteOptions?: InfiniteOptions;
     noGuess?: boolean;
     boardsCompleted?: number;
+    /** Identité de la partie (serveur) : salle, numéro de partie dans la salle et victoire déjà acquise. */
+    roomId?: string;
+    gameId?: number;
+    won?: boolean;
 }
 
 export interface LevelCompleteData {
@@ -174,6 +178,8 @@ export interface HexBoardView {
 
 export interface HexInitData {
     roomId: string;
+    /** Révision de base des hex:delta suivants (envoyée aux clients qui annoncent les deltas). */
+    rev?: number;
     role?: 'P1' | 'P2';
     mode: PlayMode;
     settings: HexSettings;
@@ -185,6 +191,7 @@ export interface HexInitData {
 
 export interface HexLevelCompleteData {
     roomId: string;
+    rev?: number;
     level: number;
     score: number;
     rewards?: { hint?: number; heart?: number };
@@ -320,6 +327,8 @@ export interface VersusStartSyncGoPayload {
     boardIndex: number;
     state: VersusBoardState;
     opponent: OpponentSummary;
+    /** Révision de base des versus:delta suivants (envoyée aux clients qui annoncent les deltas). */
+    rev?: number;
 }
 
 export interface OpponentSummary {
@@ -345,12 +354,14 @@ export interface VersusMatchStart {
     opponent: OpponentSummary;
     overtime?: VersusOvertime | null;
     boardsCleared?: number;
+    rev?: number;
 }
 
 export interface VersusStateUpdate {
     roomId: string;
     boardIndex: number;
     state: VersusBoardState;
+    rev?: number;
     exploded?: boolean;
     lastHint?: { col?: number; row?: number; action?: string; hintsLeft?: number; none?: boolean } | null;
 }
@@ -361,6 +372,7 @@ export interface VersusBoardAdvance {
     boardsCleared: number;
     rewards?: { scan?: number; hint?: number; heart?: number };
     state: VersusBoardState;
+    rev?: number;
 }
 
 export interface VersusMatchEnd {

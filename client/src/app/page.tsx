@@ -2,7 +2,18 @@
 import { motion } from 'framer-motion';
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { toast } from 'sonner';
+import { warmWorker } from '@/engine/workerClient';
+import { LocalRoom } from '@/engine/localRoom';
+import { LocalStore, recover, newGame, localId } from '@/engine/localStore';
+import { SyncClient } from '@/engine/syncClient';
+import { SuspendedLocal } from '@/engine/suspendedLocal';
+import type { Config } from '@/engine/types';
 import { socket } from '@/utils/socket';
+import { rejoinCall } from '@/utils/rejoin';
+import { roomPresence } from '@/utils/roomPresence';
+import { minesweeperChrono, gridHasOpenCell, hasOpenCell } from '@/utils/chrono';
+import { applyVersusDelta, checkRev, revOf, type VersusDelta } from '@/utils/deltas';
+import { initIdentity, patchGrid } from '@/utils/msInit';
 import { GridData, CellData, GameInitData, Account, IncomingJoinRequest, IncomingFriendRequest, IncomingRoomInvite, LevelCompleteData, PlayMode, HexInitData, GameType, RoomKind, VersusConfig, VersusLobbyState, VersusMatchStart, VersusBoardState, OpponentSummary, VersusStateUpdate, VersusBoardAdvance, VersusMatchEnd, VersusOvertime, VersusMinesweeperState, VersusStartReadyPayload, VersusStartSyncGoPayload } from '@/utils/types';
 import { isInfiniteMode, themeFor } from '@/utils/theme';
 import { useSessionStore } from '@/store/session';
@@ -10,6 +21,7 @@ import Grid from '@/components/Grid';
 import GameContainer from '@/components/GameContainer';
 import MiniMap from '@/components/MiniMap';
 import SocialDrawer from '@/components/SocialDrawer';
+import ConnectionBadge from '@/components/ConnectionBadge';
 import HexGame from '@/components/HexGame';
 import VersusLobby from '@/components/versus/VersusLobby';
 import VersusGame from '@/components/versus/VersusGame';
@@ -21,7 +33,30 @@ import MinesweeperHud from '@/components/minesweeper/MinesweeperHud';
 import EndModals from '@/components/minesweeper/EndModals';
 import { Flag as FlagIcon, Users, MousePointer2, Eye, EyeOff, Loader2 } from 'lucide-react';
 
+const localFirst = process.env.NEXT_PUBLIC_LOCAL_FIRST === '1' || process.env.NEXT_PUBLIC_LOCAL_FIRST === 'true';
+
 export default function Home() {
+  const local = useRef<SyncClient | null>(null);
+  const localBus = useRef<LocalRoom['emit']>(() => {});
+  const [localActive, setLocalActive] = useState(false);
+  const stopLocal = useCallback(() => {
+    local.current?.stop(true);
+    local.current = null;
+    setLocalActive(false);
+  }, []);
+  // Rejoindre une autre salle ne supprime la partie locale qu'à l'init de la destination (voir engine/suspendedLocal.ts).
+  const suspended = useRef(new SuspendedLocal());
+  const restoreLocalRef = useRef<() => void>(() => {});
+  // Clé (salle#partie) du dernier init_game serveur : une autre partie remet à zéro chrono et fin de partie.
+  const msGameKeyRef = useRef<string | null>(null);
+  const suspendLocal = useCallback(() => {
+    const client = local.current;
+    if (!client) return;
+    suspended.current.hold(client);
+    local.current = null;
+    setLocalActive(false);
+    msGameKeyRef.current = 'local';
+  }, []);
   const [inRoom, setInRoom] = useState(false);
   const [roomId, setRoomId] = useState('');
   const [grid, setGrid] = useState<GridData>([]);
@@ -65,6 +100,10 @@ export default function Home() {
   const [versusTransitioning, setVersusTransitioning] = useState(false);
   const versusTransitionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const versusMatchRef = useRef(versusMatch);
+  // Deltas Versus : révision et plateau de l'état complet reçu en dernier, et date de la dernière demande de resynchronisation.
+  const versusRevRef = useRef<number | null>(null);
+  const versusBoardIndexRef = useRef(0);
+  const versusResyncAtRef = useRef(0);
   const [versusOpponent, setVersusOpponent] = useState<OpponentSummary | null>(null);
   const [versusExploding, setVersusExploding] = useState(false);
   const [versusLastHint, setVersusLastHint] = useState<{ col?: number; row?: number; action?: string; hintsLeft?: number; none?: boolean } | null>(null);
@@ -99,6 +138,22 @@ export default function Home() {
   useEffect(() => { hpRef.current = hp; }, [hp]);
   useEffect(() => { scansRef.current = scansAvailable; }, [scansAvailable]);
   useEffect(() => { versusMatchRef.current = versusMatch; }, [versusMatch]);
+
+  // Salle serveur active, lue par le handler `connect` (voir plus bas) pour la rejoindre après une coupure
+  const activeRoomRef = useRef<{ versusRoomId: string | null; hexRoomId: string | null; roomId: string | null }>({
+    versusRoomId: null, hexRoomId: null, roomId: null,
+  });
+  const activeAccountRef = useRef<Account | null>(null);
+  useEffect(() => {
+    activeRoomRef.current = {
+      versusRoomId: versusMatch?.roomId ?? versusLobby?.roomId ?? null,
+      hexRoomId: hexRoom?.roomId ?? null,
+      roomId: inRoom ? roomId : null,
+    };
+  }, [versusMatch, versusLobby, hexRoom, inRoom, roomId]);
+  useEffect(() => { activeAccountRef.current = activeAccount; }, [activeAccount]);
+  // Chrono Démineur : hors de la salle (menu, Hexcells, Versus), la prochaine partie repart de zéro.
+  useEffect(() => { if (!inRoom) minesweeperChrono.dispatch({ type: 'reset' }); }, [inRoom]);
 
   useEffect(() => {
     if (!versusTransitionGrid) return;
@@ -143,21 +198,27 @@ export default function Home() {
   const remainingMines = minesCount - flagsCount;
 
   const leaveRoom = useCallback(() => {
+      const readOnly = local.current?.readonlyMode;
+      stopLocal();
+      msGameKeyRef.current = null;
       setInRoom(false); setRoomId(''); setGrid([]); setHp(3); setIsGameOver(false); setScore(0);
       setIsGenerating(false); setActiveMode(null);
-      socket.emit('leave_room', roomId, activeAccount?.pseudo, activeAccount?.tag);
-  }, [roomId, activeAccount]);
+      if (!readOnly) socket.emit('leave_room', roomId, activeAccount?.pseudo, activeAccount?.tag);
+  }, [roomId, activeAccount, stopLocal]);
 
   const joinRoom = useCallback((id: string, account?: Account | null) => {
     const acc = account || activeAccount;
+    suspendLocal();
     setRoomId(id);
     socket.emit('join_room', id, acc?.pseudo, acc?.tag);
-  }, [activeAccount]);
+  }, [activeAccount, suspendLocal]);
 
   useEffect(() => {
+    if (localFirst) warmWorker();
     socket.connect();
 
     function onRoomCreated(id: string) {
+      if (local.current) roomPresence.set(id, 1);
       setRoomId(id);
       setInRoom(true);
       setScore(0);
@@ -170,7 +231,8 @@ export default function Home() {
         setHp(data.hp);
         setInRoom(true);
         setHexRoom(null); setHexSetupOpen(false);
-        setIsGameOver(false); setShowGameOverModal(false);
+        // Une partie déjà perdue (reconnexion, reprise) rouvre l'écran de fin au lieu d'un plateau inerte.
+        setIsGameOver(data.hp <= 0); setShowGameOverModal(data.hp <= 0);
         setMinesCount(data.mines);
         setScansAvailable(data.scansAvailable || 0);
         setIsScanning(false);
@@ -179,15 +241,37 @@ export default function Home() {
         setIsGenerating(false);
         if (data.difficulty) setLastConfig(c => ({ ...c, difficulty: data.difficulty as string }));
         setScore(data.level ? data.level - 1 : 0);
+        const { key, same } = initIdentity(msGameKeyRef.current, data);
+        msGameKeyRef.current = key;
+        if (data.won) { setIsGameWon(true); setShowGameWinModal(true); }
+        else if (same === false) { setIsGameWon(false); setShowGameWinModal(false); }
+        // Grille vierge = nouvelle partie / restart (zéro) ; déjà entamée = reprise, sauf autre partie (voir utils/chrono.ts).
+        minesweeperChrono.dispatch({
+          type: 'init', opened: gridHasOpenCell(data.grid), over: data.hp <= 0 || !!data.won, same,
+        });
+    };
+
+    // Init reçue du serveur (pas du moteur local) : l'adhésion en cours a réussi.
+    const onServerInitGame = (data: GameInitData) => {
+        suspended.current.confirm();
+        onInitGame(data);
+    };
+
+    // Adhésion refusée (« Hôte injoignable », salle introuvable) : la partie locale suspendue est rouverte.
+    const restoreSuspended = () => {
+        const previousRoom = suspended.current.abort();
+        if (previousRoom === null) return;
+        msGameKeyRef.current = null;
+        setRoomId(previousRoom);
+        restoreLocalRef.current();
     };
 
     function onUpdateGrid(changes: CellData[]) {
         setIsGenerating(false);
-        setGrid(prev => {
-            const newGrid = [...prev];
-            changes.forEach((cell: CellData) => { newGrid[cell.y][cell.x] = cell; });
-            return newGrid;
-        });
+        // Un drapeau ou un scan renvoie aussi update_grid : seule une cellule ouverte démarre le chrono.
+        if (hasOpenCell(changes)) minesweeperChrono.dispatch({ type: 'open' });
+        // Une cellule hors de la grille courante (autre partie, init pas encore reçue) est écartée.
+        setGrid(prev => patchGrid(prev, changes) ?? prev);
     }
 
     function onLevelComplete(data: LevelCompleteData) {
@@ -232,15 +316,12 @@ export default function Home() {
         setIsGenerating(false);
         setIsGameOver(true);
         setShowGameOverModal(true);
+        minesweeperChrono.dispatch({ type: 'end' });
         if (!mines) return;
-        setGrid(prev => {
-            const newGrid = [...prev];
-            mines.forEach(mine => { newGrid[mine.y][mine.x] = { ...mine, isOpen: true }; });
-            return newGrid;
-        });
+        setGrid(prev => patchGrid(prev, mines.map(mine => ({ ...mine, isOpen: true }))) ?? prev);
     }
 
-    function onGameWin() { setIsGameWon(true); setShowGameWinModal(true); }
+    function onGameWin() { setIsGameWon(true); setShowGameWinModal(true); minesweeperChrono.dispatch({ type: 'end' }); }
 
     function onUpdateMines({ mines }: { mines: number }) { setMinesCount(mines); }
 
@@ -253,6 +334,11 @@ export default function Home() {
         const msg = typeof err === 'string' ? err : err?.message || 'Erreur serveur';
         setIsGenerating(false);
         toast.error(msg);
+    }
+
+    function onServerError(err: string | { message?: string }) {
+        restoreSuspended();
+        onError(err);
     }
 
     function onJoinRequest({ fromPseudo, fromTag, roomId, expiresInMs }: { fromPseudo: string; fromTag: string; roomId: string; expiresInMs?: number }) {
@@ -270,6 +356,7 @@ export default function Home() {
         let acc: Account | null = null;
         try { acc = JSON.parse(localStorage.getItem(ACTIVE_ACCOUNT_KEY) || 'null'); } catch {}
         // Joining a new room replaces any current one
+        suspendLocal();
         if (roomKind === 'versus') {
             socket.emit('versus:join_room', { roomId });
         } else if (gameType === 'hexcells') {
@@ -291,6 +378,7 @@ export default function Home() {
     function onHexRoomCreated() { setHexSetupOpen(false); }
 
     function onHexInitGame(data: HexInitData) {
+        suspended.current.confirm();
         setInRoom(false);
         setSetupOpen(false);
         setHexSetupOpen(false);
@@ -318,6 +406,7 @@ export default function Home() {
             toast.success(`${byPseudo}#${byTag} a accepté votre invitation`);
             return;
         }
+        suspendLocal();
         if (roomKind === 'versus') {
             socket.emit('versus:join_room', { roomId });
         } else if (gameType === 'hexcells') {
@@ -330,6 +419,7 @@ export default function Home() {
 
     // --- Versus ---
     function onVersusLobbyState(data: VersusLobbyState) {
+        suspended.current.confirm();
         setVersusLobby(data);
         setVersusSetupOpen(false); setSetupOpen(false); setHexSetupOpen(false);
         setInRoom(false); setHexRoom(null);
@@ -344,7 +434,22 @@ export default function Home() {
         }
     }
 
+    // Un état complet fait foi : il redéfinit la base (révision, plateau) à partir de laquelle appliquer les deltas.
+    function adoptVersusBase(data: { boardIndex?: number; rev?: number }) {
+        versusRevRef.current = revOf(data);
+        versusResyncAtRef.current = 0;
+        if (data.boardIndex !== undefined) versusBoardIndexRef.current = data.boardIndex;
+    }
+
+    function requestVersusResync(roomId: string) {
+        const now = Date.now();
+        if (now - versusResyncAtRef.current < 2000) return; // une demande est déjà en route
+        versusResyncAtRef.current = now;
+        socket.emit('versus:resync', { roomId });
+    }
+
     function onVersusMatchStart(data: VersusMatchStart) {
+        adoptVersusBase(data);
         versusMatchRef.current = data;
         setVersusMatch(data);
         setVersusBoardIndex(data.boardIndex);
@@ -361,7 +466,33 @@ export default function Home() {
         setInRoom(false); setHexRoom(null);
     }
 
+    function onVersusDelta(d: VersusDelta) {
+        const roomId = versusMatchRef.current?.roomId;
+        if (!roomId || d.roomId !== roomId) return;
+        const check = checkRev(versusRevRef.current, d.rev);
+        if (check === 'stale') return;
+        // Révision manquante, ou delta d'un autre plateau que celui affiché : l'état local n'est plus fiable.
+        if (check === 'gap' || d.boardIndex !== versusBoardIndexRef.current) {
+            requestVersusResync(roomId);
+            return;
+        }
+        versusRevRef.current = d.rev;
+        setVersusBoardState(prev => {
+            const next = applyVersusDelta(prev, d);
+            if (next) return next;
+            // Idempotent (limité à une demande par 2 s) : l'updater peut être rejoué.
+            setTimeout(() => requestVersusResync(roomId), 0);
+            return prev;
+        });
+        if (d.exploded) {
+            setVersusExploding(true);
+            setTimeout(() => setVersusExploding(false), 500);
+        }
+        if (d.lastHint !== undefined) setVersusLastHint(d.lastHint ?? null);
+    }
+
     function onVersusStateUpdate(data: VersusStateUpdate) {
+        adoptVersusBase(data);
         setVersusBoardIndex(data.boardIndex);
         setVersusBoardState(data.state);
         if (data.exploded) {
@@ -372,6 +503,7 @@ export default function Home() {
     }
 
     function onVersusBoardAdvance(data: VersusBoardAdvance) {
+        adoptVersusBase(data);
         setVersusBoardIndex(data.boardIndex);
         setVersusBoardsCleared(data.boardsCleared);
         const cfg = versusMatchRef.current?.config;
@@ -405,6 +537,7 @@ export default function Home() {
     }
 
     function onVersusMatchEnd(data: VersusMatchEnd) {
+        versusRevRef.current = null; // plus de delta après la fin : le plateau final est celui de myRevealState
         setVersusMatchEnd(data);
         setVersusOvertime(null);
         setVersusTransitionGrid(null);
@@ -413,6 +546,7 @@ export default function Home() {
     }
 
     function onVersusError({ reason }: { reason?: string }) {
+        restoreSuspended();
         toast.error(reason || 'Erreur Versus');
     }
 
@@ -428,6 +562,7 @@ export default function Home() {
     }
 
     function onVersusStartSyncGo(data: VersusStartSyncGoPayload) {
+        adoptVersusBase(data);
         setVersusBoardIndex(data.boardIndex);
         setVersusBoardState(data.state);
         setVersusOpponent(data.opponent);
@@ -436,12 +571,47 @@ export default function Home() {
             : prev));
     }
 
+    // Reconnexion : le serveur a retiré l'ancienne socket des salles, on rejoue l'adhésion à la salle active.
+    // init_game / hex:init_game / versus:match_start resynchronisent ensuite l'écran.
+    function onConnect() {
+        if (local.current) return;
+        const acc = activeAccountRef.current;
+        const rejoin = rejoinCall(activeRoomRef.current, acc);
+        if (!rejoin) return;
+        // Les adhésions Hexcells et Versus lisent l'identité sur la socket : la réenregistrer d'abord
+        // (le handler `connect` de useAccounts peut passer après celui-ci).
+        if (acc) socket.emit('register_account', acc);
+        socket.emit(rejoin.event, ...rejoin.args);
+    }
+
+    function onDisconnect() {
+      roomPresence.reset();
+      if (local.current) roomPresence.set(local.current.room.data.roomId ?? '', 1);
+    }
+
+    function onRoomPresence({ roomId, count }: { roomId: string; count: number }) {
+        roomPresence.set(roomId, count);
+    }
+
+    const handlers = {
+      room_created: onRoomCreated, init_game: onInitGame, update_grid: onUpdateGrid,
+      update_mines: onUpdateMines, update_scans: onUpdateScans, level_complete: onLevelComplete,
+      board_generating: onBoardGenerating, explosion: onExplosion, game_over: onGameOver,
+      game_win: onGameWin, error: onError, 'sync:room': setRoomId, 'sync:hp': setHp,
+    };
+    localBus.current = (name, payload) => {
+      const handler = handlers[name as keyof typeof handlers];
+      handler?.(payload as never);
+    };
+    socket.on('connect', onConnect);
+    socket.on('disconnect', onDisconnect);
+    socket.on('room_presence', onRoomPresence);
     socket.on('room_created', onRoomCreated);
     socket.on('hex:room_created', onHexRoomCreated);
     socket.on('hex:init_game', onHexInitGame);
     socket.on('room_invite_received', onRoomInviteReceived);
     socket.on('room_invite_accepted', onRoomInviteAccepted);
-    socket.on('init_game', onInitGame);
+    socket.on('init_game', onServerInitGame);
     socket.on('update_grid', onUpdateGrid);
     socket.on('update_mines', onUpdateMines);
     socket.on('update_scans', onUpdateScans);
@@ -450,13 +620,15 @@ export default function Home() {
     socket.on('explosion', onExplosion);
     socket.on('game_over', onGameOver);
     socket.on('game_win', onGameWin);
-    socket.on('error', onError);
+    socket.on('error', onServerError);
+    socket.on('hex:error', restoreSuspended);
     socket.on('join_request', onJoinRequest);
     socket.on('join_request_accepted', onJoinRequestAccepted);
     socket.on('friend_request_received', onFriendRequestReceived);
     socket.on('versus:lobby_state', onVersusLobbyState);
     socket.on('versus:match_start', onVersusMatchStart);
     socket.on('versus:state_update', onVersusStateUpdate);
+    socket.on('versus:delta', onVersusDelta);
     socket.on('versus:board_advance', onVersusBoardAdvance);
     socket.on('versus:opponent_progress', onVersusOpponentProgress);
     socket.on('versus:overtime_started', onVersusOvertimeStarted);
@@ -466,12 +638,15 @@ export default function Home() {
     socket.on('versus:start_sync_go', onVersusStartSyncGo);
 
     return () => {
+      socket.off('connect', onConnect);
+      socket.off('disconnect', onDisconnect);
+      socket.off('room_presence', onRoomPresence);
       socket.off('room_created', onRoomCreated);
       socket.off('hex:room_created', onHexRoomCreated);
       socket.off('hex:init_game', onHexInitGame);
       socket.off('room_invite_received', onRoomInviteReceived);
       socket.off('room_invite_accepted', onRoomInviteAccepted);
-      socket.off('init_game', onInitGame);
+      socket.off('init_game', onServerInitGame);
       socket.off('update_grid', onUpdateGrid);
       socket.off('update_mines', onUpdateMines);
       socket.off('update_scans', onUpdateScans);
@@ -480,13 +655,15 @@ export default function Home() {
       socket.off('explosion', onExplosion);
       socket.off('game_over', onGameOver);
       socket.off('game_win', onGameWin);
-      socket.off('error', onError);
+      socket.off('error', onServerError);
+      socket.off('hex:error', restoreSuspended);
       socket.off('join_request', onJoinRequest);
       socket.off('join_request_accepted', onJoinRequestAccepted);
       socket.off('friend_request_received', onFriendRequestReceived);
       socket.off('versus:lobby_state', onVersusLobbyState);
       socket.off('versus:match_start', onVersusMatchStart);
       socket.off('versus:state_update', onVersusStateUpdate);
+      socket.off('versus:delta', onVersusDelta);
       socket.off('versus:board_advance', onVersusBoardAdvance);
       socket.off('versus:opponent_progress', onVersusOpponentProgress);
       socket.off('versus:overtime_started', onVersusOvertimeStarted);
@@ -494,9 +671,72 @@ export default function Home() {
       socket.off('versus:error', onVersusError);
       socket.off('versus:start_ready', onVersusStartReady);
       socket.off('versus:start_sync_go', onVersusStartSyncGo);
+      local.current?.stop();
+      local.current = null;
       socket.disconnect();
     };
+  }, [stopLocal, suspendLocal]);
+
+  const openLocal = useCallback(async (account: Account, config?: Config, cancelled: () => boolean = () => false) => {
+    const key = account.pseudo + '#' + account.tag;
+    let store: LocalStore | undefined;
+    try {
+      store = new LocalStore(key);
+      const writerKey = 'deminor:writer:' + key;
+      const saved = config ? null : store.read();
+      const writer = sessionStorage.getItem(writerKey) || localId();
+      const data = config ? newGame(config, writer) : saved;
+      if (!data) return;
+      const game = config ? undefined : await recover(data);
+      if (cancelled() || local.current) return;
+      // A reopened browser may recover the saved writer. The server still refuses
+      // any second live socket for this game, including a duplicated tab.
+      sessionStorage.setItem(writerKey, data.writer);
+      const room = new LocalRoom(data, localBus.current, game);
+      local.current = new SyncClient(room, store, socket);
+      msGameKeyRef.current = null;
+      setLocalActive(true);
+      local.current.start();
+    } catch {
+      // Storage blocked: the server-run game still works.
+      if (config) {
+        if (!local.current) socket.emit('create_room', config);
+        return;
+      }
+      // A corrupt or incompatible save would fail again at every activation: abandon it.
+      try { store?.storage.removeItem(store.key); } catch { /* storage unavailable */ }
+      toast.error('Impossible de reprendre cette partie locale');
+    }
   }, []);
+
+  useEffect(() => {
+    restoreLocalRef.current = () => {
+      const account = activeAccountRef.current;
+      if (account) void openLocal(account);
+    };
+  }, [openLocal]);
+
+  const checkedReload = useRef(false);
+  useEffect(() => {
+    if (!localFirst || checkedReload.current) return;
+    checkedReload.current = true;
+    try {
+      const account: Account | null = JSON.parse(localStorage.getItem(ACTIVE_ACCOUNT_KEY) || 'null');
+      if (!account) return;
+      const key = account.pseudo + '#' + account.tag;
+      const saved = new LocalStore(key).read();
+      if (saved && sessionStorage.getItem('deminor:writer:' + key) === saved.writer) {
+        queueMicrotask(() => activate(account));
+      }
+    } catch { /* The account picker remains available. */ }
+  }, [activate]);
+
+  useEffect(() => {
+    if (!localFirst || !activeAccount) return;
+    let cancelled = false;
+    queueMicrotask(() => { if (!cancelled) void openLocal(activeAccount, undefined, () => cancelled); });
+    return () => { cancelled = true; };
+  }, [activeAccount, openLocal]);
 
   // Auto-expire incoming requests
   useEffect(() => {
@@ -546,13 +786,15 @@ export default function Home() {
       setLastConfig(config);
       setActiveMode(config.mode);
       setSetupOpen(false);
-      socket.emit('create_room', {
+      const params = {
           mode: config.mode,
           pseudo: activeAccount.pseudo,
           tag: activeAccount.tag,
           ...roomParams(config),
           infiniteOptions: config.mode === 'infinite' ? config.infiniteOptions : undefined,
-      });
+      };
+      if (localFirst) void openLocal(activeAccount, params);
+      else socket.emit('create_room', params);
   };
 
   const startHexGame = (config: HexcellsConfig) => {
@@ -605,11 +847,13 @@ export default function Home() {
   // Restart reuses the settings of the last launched game
   const restartGame = () => {
       const mode = activeMode ?? lastConfig.mode;
-      socket.emit('restart_game', {
+      if (local.current) local.current.restart();
+      else socket.emit('restart_game', {
           roomId, mode, ...roomParams(lastConfig),
           infiniteOptions: mode === 'infinite' ? lastConfig.infiniteOptions : undefined,
       });
       setIsGameOver(false); setShowGameOverModal(false); setIsGameWon(false); setShowGameWinModal(false);
+      minesweeperChrono.dispatch({ type: 'reset' });
   };
 
   // Measure actual board height from the container width so there's never empty space
@@ -697,6 +941,7 @@ export default function Home() {
         {...notificationProps}
         onResumeGame={(acc, id) => {
           activate(acc);
+          if (localFirst && new LocalStore(acc.pseudo + '#' + acc.tag).read()?.roomId === id) return;
           const info = homeProps.accountsInfo.find(i => i.pseudo === acc.pseudo && i.tag === acc.tag);
           if (info?.roomKind === 'versus') socket.emit('versus:join_room', { roomId: id });
           else joinRoom(id, acc);
@@ -726,6 +971,7 @@ export default function Home() {
       <MinesweeperHud
         setupMode={activeMode} theme={gameTheme} score={score} remainingMines={remainingMines}
         scansAvailable={scansAvailable} isScanning={isScanning} roomId={roomId} copied={copied} hp={hp}
+        chrono={minesweeperChrono}
         onLeaveRoom={leaveRoom} onToggleScan={() => setIsScanning(s => !s)} onCopyRoomId={handleCopyRoomId}
       />
 
@@ -734,6 +980,13 @@ export default function Home() {
             {/* Glass shell — mobile: scrolls both ways, width capped so the board keeps a margin. */}
             <div
                 ref={boardRef}
+                onPointerDownCapture={localActive ? event => {
+                  const coord = (event.target as Element).closest('[data-cell]')?.getAttribute('data-cell');
+                  if (coord && event.button === 0 && !isScanning) {
+                    const [x,y] = coord.split(',').map(Number);
+                    local.current?.room.speculate(x,y);
+                  }
+                } : undefined}
                 className="board-scroll glass-strong p-1.5 md:p-5 rounded-xl md:rounded-2xl overflow-auto md:overflow-visible max-h-[calc(100vh-160px)] md:max-h-none"
                 style={{ width: `min(${boardMaxW}px, calc(100vw - 50px))`, touchAction: 'pan-x pan-y' }}
             >
@@ -759,6 +1012,10 @@ export default function Home() {
                             mobileFlagMode={mobileFlagMode}
                             disabled={isGameOver || isGameWon || isTransitioning}
                             resetKey={boardEpoch}
+                            optimistic={!localActive}
+                            onCellClick={localActive ? (x,y) => { void local.current?.play({ type: 'click_cell', x,y }); } : undefined}
+                            onCellFlag={localActive ? (x,y,mark) => { void local.current?.play({ type: 'flag_cell', x,y,mark }); } : undefined}
+                            onCellScan={localActive ? (x,y) => { void local.current?.play({ type: 'scan_cell', x,y }); } : undefined}
                         />
                     </motion.div>
                 </div>
@@ -777,11 +1034,7 @@ export default function Home() {
         <MiniMap grid={grid} scrollRef={boardRef} cellPitchPx={32} />
       )}
 
-      {/* right-16: leaves room for the global settings button (bottom-4 right-4) */}
-      <div className="hidden md:flex fixed bottom-4 right-16 text-xs text-slate-500 items-center gap-2 glass px-3 py-1.5 rounded-full">
-         <span className="w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.7)] animate-pulse" />
-         Serveur : Connecté
-      </div>
+      <ConnectionBadge />
 
       {/* ── Mobile-only controls: minimap show/hide + flag/click toggle ──
           Fixed bottom-right with safe-area-inset so they sit clear of notches/rounded corners. */}
