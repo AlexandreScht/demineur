@@ -49,6 +49,10 @@ jobs:
         working-directory: ./client
         run: pnpm install
 
+      - name: Test Client
+        working-directory: ./client
+        run: pnpm test
+
       - name: Build Client
         working-directory: ./client
         run: pnpm run build
@@ -78,6 +82,10 @@ jobs:
       - name: Install dependencies (Server)
         working-directory: ./server
         run: pnpm install
+
+      - name: Test Server
+        working-directory: ./server
+        run: pnpm test
 
   # ------------------------------------------------------------------
   # CD: TEST DB MIGRATION — sur main uniquement
