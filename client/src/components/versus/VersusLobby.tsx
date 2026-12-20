@@ -74,7 +74,7 @@ interface PlayerCardProps {
 }
 
 function PlayerCard({ title, icon, player, fallbackLabel, isMe, onSelect }: PlayerCardProps) {
-    const cardClass = 'glass-strong glass-tint-coral rounded-2xl p-4 flex items-center gap-3 min-w-0';
+    const cardClass = 'room-code glass-strong glass-tint-coral rounded-2xl p-4 flex items-center gap-3 min-w-0';
     const content = (
         <>
             <div className="p-2.5 rounded-xl bg-rose-400/15 border border-rose-300/30 text-coral-accent shrink-0 [&>svg]:w-5 [&>svg]:h-5">
@@ -191,7 +191,7 @@ export default function VersusLobby({
             <motion.div
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
-                className="w-full max-w-2xl flex flex-col gap-4 md:gap-5 px-2 md:px-0"
+                className="versus-lobby w-full max-w-2xl flex flex-col gap-4 md:gap-5 px-2 md:px-0"
             >
                 {/* Header */}
                 <div className="flex items-center justify-between gap-3">
@@ -211,7 +211,7 @@ export default function VersusLobby({
 
                 {/* Room code */}
                 <div
-                    className="glass-strong glass-tint-coral rounded-2xl md:rounded-3xl p-5 md:p-6 flex flex-col items-center gap-3 text-center shadow-[0_20px_60px_-15px_rgba(0,0,0,0.6),0_0_40px_-14px_rgba(251,113,133,0.35)]"
+                    className="room-code glass-strong glass-tint-coral rounded-2xl md:rounded-3xl p-5 md:p-6 flex flex-col items-center gap-3 text-center shadow-[0_20px_60px_-15px_rgba(0,0,0,0.6),0_0_40px_-14px_rgba(251,113,133,0.35)]"
                 >
                     <div className="text-slate-300/70 text-xs font-semibold uppercase tracking-[0.15em]">Code du salon</div>
                     <div className="text-3xl md:text-4xl font-mono font-black tracking-[0.25em] text-white drop-shadow-[0_0_14px_rgba(251,113,133,0.55)] break-all select-all">

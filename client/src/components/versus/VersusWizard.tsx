@@ -595,10 +595,11 @@ export default function VersusWizard({ onCancel, onCreateRoom }: VersusWizardPro
                     <div key={s.label} className="flex items-center flex-1 last:flex-none min-w-0">
                         <button
                             type="button"
+                            aria-label={s.label}
                             disabled={!reachable}
                             aria-current={active ? 'step' : undefined}
                             onClick={() => goTo(n)}
-                            className={`flex items-center gap-2 rounded-full pr-2 sm:pr-3 transition-all ${
+                            className={`flex items-center gap-2 rounded-full sm:pr-3 transition-all ${
                                 reachable ? 'cursor-pointer' : 'cursor-not-allowed opacity-50'
                             }`}
                         >
@@ -614,7 +615,7 @@ export default function VersusWizard({ onCancel, onCreateRoom }: VersusWizardPro
                                 {done ? <Check className="w-3.5 h-3.5" /> : n}
                             </span>
                             <span
-                                className={`text-xs font-bold uppercase tracking-wider ${active ? 'inline text-white' : 'hidden sm:inline text-slate-400'}`}
+                                className={`text-xs font-bold uppercase tracking-wider ${active ? 'hidden sm:inline text-white' : 'hidden sm:inline text-slate-400'}`}
                             >
                                 {s.label}
                             </span>
@@ -657,12 +658,12 @@ export default function VersusWizard({ onCancel, onCreateRoom }: VersusWizardPro
                 </motion.div>
             </AnimatePresence>
 
-            <div className="flex items-stretch gap-3 mt-2">
+            <div className="flex flex-col-reverse min-[420px]:flex-row items-stretch gap-3 mt-2">
                 {step > 1 && (
                     <button
                         type="button"
                         onClick={() => goTo(step - 1)}
-                        className="px-4 sm:px-5 rounded-2xl glass text-slate-200 hover:text-white hover:bg-white/10 font-bold text-sm flex items-center gap-1.5 transition-all active:scale-95"
+                        className="justify-center px-4 sm:px-5 rounded-2xl glass text-slate-200 hover:text-white hover:bg-white/10 font-bold text-sm flex items-center gap-1.5 transition-all active:scale-95"
                     >
                         <ChevronLeft className="w-4 h-4" />
                         Précédent

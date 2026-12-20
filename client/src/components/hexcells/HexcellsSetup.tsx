@@ -169,6 +169,7 @@ export default function HexcellsSetup({ initialConfig, onCancel, onStartGame, on
         <button
             key={key}
             type="button"
+            aria-pressed={active}
             onClick={onClick}
             className={`py-2 rounded-xl font-bold text-xs border transition-all ${
                 active
@@ -217,6 +218,7 @@ export default function HexcellsSetup({ initialConfig, onCancel, onStartGame, on
                             <button
                                 key={key}
                                 type="button"
+                                aria-pressed={active}
                                 onClick={() => choosePreset(key)}
                                 className={`py-2.5 rounded-xl font-bold transition-all text-xs sm:text-sm border ${
                                     active

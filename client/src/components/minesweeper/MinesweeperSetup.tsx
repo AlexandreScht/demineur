@@ -163,6 +163,7 @@ export default function MinesweeperSetup({ initialConfig, onCancel, onStartGame,
                         return (
                             <button
                                 key={key}
+                                aria-pressed={active}
                                 onClick={() => patch({ difficulty: key })}
                                 className={`py-2.5 rounded-xl font-bold transition-all text-xs sm:text-sm border ${
                                     active
@@ -291,6 +292,7 @@ export default function MinesweeperSetup({ initialConfig, onCancel, onStartGame,
                                             <button
                                                 key={n}
                                                 type="button"
+                                                aria-pressed={active}
                                                 onClick={() => patchInfinite({ heartEvery: n })}
                                                 className={`py-2 rounded-xl font-bold text-xs border transition-all ${
                                                     active

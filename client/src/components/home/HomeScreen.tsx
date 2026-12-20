@@ -3,7 +3,7 @@
 import { motion } from 'framer-motion';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
-import { Activity, Play, User, Users, Hexagon, Swords } from 'lucide-react';
+import { Bomb, Flag, ChevronRight, Play, User, Users, Hexagon, Swords } from 'lucide-react';
 import MinesweeperSetup, { MinesweeperConfig } from '@/components/minesweeper/MinesweeperSetup';
 import HexcellsSetup, { HexcellsConfig } from '@/components/hexcells/HexcellsSetup';
 import VersusWizard from '@/components/versus/VersusWizard';
@@ -258,7 +258,7 @@ export default function HomeScreen({
     }[resumeTheme];
 
     return (
-      <main className="flex min-h-screen text-white relative overflow-hidden">
+      <main className="home flex min-h-dvh text-white relative">
         {/* Floating ambient blobs */}
         <div className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
             <div className={`absolute top-[-10%] left-[-5%] w-[40rem] h-[40rem] rounded-full blur-[120px] animate-float-blob transition-colors duration-500 ${blobTheme}`} />
@@ -267,13 +267,20 @@ export default function HomeScreen({
         </div>
 
         {/* ── Main content (flex-1, centered) ── */}
-        <div className="flex-1 flex flex-col items-center justify-center p-6 md:p-16 min-h-screen">
-        <div className="z-10 flex flex-col items-center gap-8 w-full max-w-lg">
-            <div className="text-center mb-2">
-                <h1 className="text-5xl md:text-7xl font-black tracking-tighter text-shimmer drop-shadow-[0_4px_30px_rgba(56,189,248,0.3)]">
+        <div className="home-stage flex-1 min-w-0 flex flex-col items-center justify-center">
+        <div className={activeAccount ? "home-content" : "home-content welcome"}>
+            <div className="brand">
+                {!activeAccount && (
+                    <div className="brand-board" aria-hidden="true">
+                        <span /><span>1</span><span />
+                        <span>2</span><span><Bomb /></span><span>1</span>
+                        <span /><span><Flag /></span><span />
+                    </div>
+                )}
+                <h1 className="font-black tracking-tighter">
                     DEMINEURS
                 </h1>
-                <p className="text-slate-400 text-sm mt-2 tracking-widest uppercase">Co-op Minesweeper</p>
+                <p className="text-violet-200 text-xs mt-2 tracking-[.25em] uppercase font-semibold">Co-op Minesweeper</p>
             </div>
 
             {!activeAccount ? (
@@ -290,9 +297,9 @@ export default function HomeScreen({
                 />
             ) : (
                 /* === ACCOUNT IS SELECTED === */
-                <div className="w-full flex flex-col gap-6">
+                <div className="w-full flex flex-col gap-4">
                     {/* Active account badge */}
-                    <div className="w-full flex items-center justify-between glass rounded-2xl px-4 py-3">
+                    <div className="account-bar w-full flex items-center justify-between glass rounded-2xl px-3 py-2">
                         <div className="flex items-center gap-3 min-w-0">
                             <div className="p-2 rounded-xl bg-cyan-400/10 border border-cyan-300/20">
                                 <User className="w-4 h-4 text-cyan-accent" />
@@ -307,7 +314,7 @@ export default function HomeScreen({
                         </div>
                         <button
                             onClick={onSwitchAccount}
-                            className="text-xs font-bold text-slate-300 hover:text-white px-3 py-1.5 rounded-lg hover:bg-white/5 transition-colors"
+                            className="shrink-0 text-xs font-bold text-slate-300 hover:text-white px-3 py-1.5 rounded-lg hover:bg-white/5 transition-colors"
                         >
                             SWITCH
                         </button>
@@ -353,47 +360,51 @@ export default function HomeScreen({
                     )}
 
                     {!setupOpen && !hexSetupOpen && !versusSetupOpen ? (
-                <div className="flex flex-col gap-5 w-full">
+                <div className="mode-list">
                     {/* DÉMINEUR */}
                     <button
                         onClick={() => onOpenSetup(true)}
-                        className="group relative px-8 py-7 glass glass-sheen glass-tint-cyan rounded-3xl hover:shadow-[0_0_50px_-10px_rgba(56,189,248,0.5)] hover:border-cyan-300/50 transition-all flex flex-col items-center gap-2 overflow-hidden"
+                        className="mode-card glass-sheen glass-tint-cyan"
                     >
-                        <div className="flex items-center gap-3 relative z-10">
-                            <Activity className="w-7 h-7 text-cyan-accent drop-shadow-[0_0_8px_rgba(56,189,248,0.6)]" />
-                            <span className="text-2xl font-bold text-white tracking-wide">DÉMINEUR</span>
-                        </div>
-                        <span className="text-slate-300/70 text-sm relative z-10">Classique ou Infini · Solo & Co-op.</span>
+                        <span className="mode-icon"><Bomb /></span>
+                        <span className="min-w-0">
+                            <strong>DÉMINEUR</strong>
+                            <span className="block text-sm text-slate-300">Classique ou Infini · Solo & Co-op.</span>
+                        </span>
+                        <ChevronRight className="size-5" />
                     </button>
 
                     {/* HEXCELLS MODE */}
                     <button
                         onClick={() => onOpenHexSetup(true)}
-                        className="group relative px-8 py-7 glass glass-sheen glass-tint-mint rounded-3xl hover:shadow-[0_0_50px_-10px_rgba(52,211,153,0.5)] hover:border-emerald-300/50 transition-all flex flex-col items-center gap-2 overflow-hidden"
+                        className="mode-card glass-sheen glass-tint-mint"
                     >
-                        <div className="flex items-center gap-3 relative z-10">
-                            <Hexagon className="w-7 h-7 text-mint-accent drop-shadow-[0_0_8px_rgba(52,211,153,0.6)]" />
-                            <span className="text-2xl font-bold text-white tracking-wide">HEXCELLS</span>
-                        </div>
-                        <span className="text-slate-300/70 text-sm relative z-10">Classique ou Infini · Solo & Co-op.</span>
+                        <span className="mode-icon"><Hexagon /></span>
+                        <span className="min-w-0">
+                            <strong>HEXCELLS</strong>
+                            <span className="block text-sm text-slate-300">Classique ou Infini · Solo & Co-op.</span>
+                        </span>
+                        <ChevronRight className="size-5" />
                     </button>
 
                     {/* VERSUS MODE */}
                     <button
                         onClick={() => onOpenVersusSetup(true)}
-                        className="group relative px-8 py-7 glass glass-sheen glass-tint-coral rounded-3xl hover:shadow-[0_0_50px_-10px_rgba(251,113,133,0.5)] hover:border-rose-300/50 transition-all flex flex-col items-center gap-2 overflow-hidden"
+                        className="mode-card glass-sheen glass-tint-coral"
                     >
-                        <div className="flex items-center gap-3 relative z-10">
-                            <Swords className="w-7 h-7 text-coral-accent drop-shadow-[0_0_8px_rgba(251,113,133,0.6)]" />
-                            <span className="text-2xl font-bold text-white tracking-wide">VERSUS</span>
-                        </div>
-                        <span className="text-slate-300/70 text-sm relative z-10">Duel 1v1 · Plateaux identiques · Manches ou Infini</span>
+                        <span className="mode-icon"><Swords /></span>
+                        <span className="min-w-0">
+                            <strong>VERSUS</strong>
+                            <span className="block text-sm text-slate-300">Duel 1v1 · Plateaux identiques · Manches ou Infini</span>
+                        </span>
+                        <ChevronRight className="size-5" />
                     </button>
 
                     {/* JOIN ROOM */}
-                    <div className="flex gap-2 w-full mt-6">
+                    <div className="join-room flex gap-2 w-full">
                         <input
                             type="text"
+                            aria-label="Code de la salle"
                             placeholder="Code de la salle"
                             className="flex-1 px-4 py-3 rounded-2xl text-white focus:outline-none focus:border-cyan-300/60 focus:shadow-[0_0_20px_rgba(56,189,248,0.25)] transition-all placeholder:text-slate-500 glass uppercase"
                             onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
@@ -433,7 +444,7 @@ export default function HomeScreen({
 
         {/* ── Permanent social panel (desktop only, shown when account is active) ── */}
         {activeAccount && (
-            <aside className="hidden lg:flex w-[340px] shrink-0 min-h-screen border-l border-white/10 glass-strong flex-col">
+            <aside className="social-panel hidden lg:flex w-[340px] shrink-0 sticky top-0 h-dvh border-l border-white/10 glass-strong flex-col">
                 <SocialDrawer
                     isOpen={true}
                     variant="panel"
@@ -448,7 +459,7 @@ export default function HomeScreen({
             <>
                 <button
                     onClick={() => setHomeSocialOpen(true)}
-                    className="lg:hidden fixed bottom-4 right-4 z-30 w-12 h-12 rounded-2xl glass-strong flex items-center justify-center hover:bg-white/[0.08] active:scale-95 transition-all shadow-[0_8px_28px_-8px_rgba(0,0,0,0.6)] border border-white/10"
+                    className="social-trigger lg:hidden fixed bottom-4 left-4 z-30 w-12 h-12 rounded-2xl glass-strong flex items-center justify-center hover:bg-white/[0.08] active:scale-95 transition-all shadow-[0_8px_28px_-8px_rgba(0,0,0,0.6)] border border-white/10"
                     title="Social"
                 >
                     <Users className="w-5 h-5 text-cyan-accent" />

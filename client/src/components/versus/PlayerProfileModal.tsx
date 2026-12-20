@@ -130,7 +130,7 @@ function ProfileDialog({ player, activeAccount, alreadyRequested, onRequested, o
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={onClose}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-md p-4"
+            className="result-overlay fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-md p-4"
         >
             <motion.div
                 role="dialog"

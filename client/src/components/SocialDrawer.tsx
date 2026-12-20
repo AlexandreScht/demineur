@@ -207,8 +207,8 @@ export default function SocialDrawer({
                 {variant === 'drawer' && onClose && (
                     <button
                         onClick={onClose}
-                        className="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-white/5 transition-colors"
-                        aria-label="Close"
+                        className="grid place-items-center rounded-lg text-slate-400 hover:text-white hover:bg-white/5 transition-colors"
+                        aria-label="Fermer le tiroir social"
                     >
                         <X className="w-5 h-5" />
                     </button>
@@ -245,6 +245,7 @@ export default function SocialDrawer({
                 <div className="flex gap-2">
                     <input
                         type="text"
+                        aria-label="Pseudo et tag de l’ami"
                         placeholder="Pseudo#XXXX"
                         value={addInput}
                         onChange={(e) => setAddInput(e.target.value)}
@@ -287,7 +288,7 @@ export default function SocialDrawer({
                             return (
                                 <div
                                     key={k}
-                                    className="glass rounded-xl p-3 flex items-center gap-3 group hover:bg-white/[0.06] transition-colors"
+                                    className="friend-row glass rounded-xl p-3 flex flex-wrap items-center gap-2 group hover:bg-white/[0.06] transition-colors"
                                 >
                                     <div className="relative shrink-0">
                                         <div className={`w-9 h-9 rounded-lg flex items-center justify-center font-bold text-sm border ${
@@ -365,7 +366,7 @@ export default function SocialDrawer({
                                     )}
                                     <button
                                         onClick={() => handleRemove(f)}
-                                        className="p-1.5 rounded-lg text-slate-500 hover:text-rose-300 hover:bg-rose-500/10 opacity-0 group-hover:opacity-100 transition-all shrink-0"
+                                        className="p-1.5 rounded-lg text-slate-500 hover:text-rose-300 hover:bg-rose-500/10 grid place-items-center transition-all shrink-0"
                                         title="Retirer l'ami"
                                     >
                                         <Trash2 className="w-3.5 h-3.5" />
@@ -380,7 +381,7 @@ export default function SocialDrawer({
     );
 
     if (variant === 'panel') {
-        return <div className="flex flex-col h-full">{panelContent}</div>;
+        return <div className="social-content flex flex-col h-full">{panelContent}</div>;
     }
 
     return (
@@ -399,7 +400,7 @@ export default function SocialDrawer({
                         animate={{ x: 0 }}
                         exit={{ x: '100%' }}
                         transition={{ type: 'spring', damping: 28, stiffness: 280 }}
-                        className="fixed top-0 right-0 bottom-0 z-50 w-[min(420px,100vw)] glass-strong border-l border-white/10 flex flex-col"
+                        className="social-content fixed top-0 right-0 bottom-0 z-50 w-[min(420px,100vw)] glass-strong border-l border-white/10 flex flex-col"
                     >
                         {panelContent}
                     </motion.div>

@@ -36,7 +36,7 @@ export default function AccountPicker({
         <motion.div
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
-            className="w-full flex flex-col gap-5"
+            className="account-card glass-strong w-full flex flex-col gap-6"
         >
             {accounts.length > 0 && (
                 <div className="flex flex-col gap-3">
@@ -50,7 +50,7 @@ export default function AccountPicker({
                             return (
                                 <div
                                     key={accountKey(acc)}
-                                    className="group relative glass rounded-2xl p-4 flex items-center gap-4 hover:bg-white/[0.07] hover:border-white/20 transition-all"
+                                    className="saved-account group relative glass rounded-2xl p-3 flex flex-wrap items-center gap-3 hover:bg-white/[0.07] hover:border-white/20 transition-all"
                                 >
                                     <div className={`p-2.5 rounded-xl ${hasGame ? 'bg-violet-400/15 border border-violet-300/25' : 'bg-cyan-400/10 border border-cyan-300/20'}`}>
                                         <User className={`w-5 h-5 ${hasGame ? 'text-violet-accent' : 'text-cyan-accent'}`} />
@@ -80,7 +80,7 @@ export default function AccountPicker({
                                         )}
                                     </div>
 
-                                    <div className="flex items-center gap-1.5">
+                                    <div className="flex items-center gap-1 ml-auto">
                                         {hasGame && info?.currentRoomId && (
                                             <button
                                                 onClick={() => onResumeGame(acc, info.currentRoomId as string)}
@@ -99,7 +99,7 @@ export default function AccountPicker({
                                         </button>
                                         <button
                                             onClick={() => onRemoveAccount(acc)}
-                                            className="p-1.5 rounded-lg text-slate-500 hover:text-rose-300 hover:bg-rose-500/10 transition-colors"
+                                            className="grid place-items-center rounded-lg text-slate-500 hover:text-rose-300 hover:bg-rose-500/10 transition-colors"
                                             title="Supprimer de cet appareil"
                                         >
                                             <X className="w-4 h-4" />
@@ -114,13 +114,16 @@ export default function AccountPicker({
 
             {/* CREATE NEW ACCOUNT */}
             <div className="flex flex-col gap-3">
-                <label className="text-slate-300/70 text-xs font-bold uppercase tracking-[0.2em] ml-1">
+                <label htmlFor="account-pseudo" className="text-xl font-bold tracking-tight">
                     {accounts.length > 0 ? 'Ou créer un nouveau compte' : 'Créer votre premier compte'}
                 </label>
-                <div className="flex gap-2">
+                <div className="flex flex-col gap-3">
                     <input
                         type="text"
-                        placeholder="Pseudo (un tag #XXXX est généré automatiquement)"
+                        id="account-pseudo"
+                        aria-label="Pseudo"
+                        aria-describedby="pseudo-help"
+                        placeholder="Pseudo"
                         value={newPseudoInput}
                         onChange={(e) => onNewPseudoChange(e.target.value.slice(0, 32))}
                         onKeyDown={(e) => e.key === 'Enter' && newPseudoInput.trim().length > 0 && onCreateAccount()}
@@ -133,15 +136,15 @@ export default function AccountPicker({
                         className={`px-5 py-3 rounded-2xl font-bold transition-all min-w-[120px] glass-sheen flex items-center justify-center gap-2 ${
                             newPseudoInput.trim().length > 0 && !isCreatingAccount
                                 ? 'bg-gradient-to-r from-cyan-300 to-violet-300 text-slate-950 shadow-[0_0_25px_rgba(56,189,248,0.4)] hover:brightness-110'
-                                : 'glass text-slate-500 cursor-not-allowed'
+                                : 'bg-violet-400/15 border border-violet-300/20 text-violet-200 cursor-not-allowed'
                         }`}
                     >
                         <UserPlus className="w-4 h-4" />
                         {isCreatingAccount ? '...' : 'CREATE'}
                     </button>
                 </div>
-                <p className="text-[11px] text-slate-500 ml-1">
-                    Plusieurs comptes peuvent partager le même pseudo — le #tag les rend uniques.
+                <p id="pseudo-help" className="text-sm text-slate-400 leading-relaxed">
+                    Un tag #XXXX est généré automatiquement. Plusieurs comptes peuvent partager le même pseudo — le #tag les rend uniques.
                 </p>
             </div>
         </motion.div>

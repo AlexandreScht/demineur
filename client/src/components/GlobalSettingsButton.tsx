@@ -35,12 +35,10 @@ export default function GlobalSettingsButton() {
         };
     }, [open]);
 
-    // Desktop only (still mounted on phones, which have the in-game minimap button):
-    // hiding it keeps the persisted settings hydrated.
     return (
         <div
             ref={containerRef}
-            className="fixed bottom-4 right-4 z-[70] hidden md:flex flex-col items-end gap-2"
+            className="settings fixed bottom-4 right-4 z-[70] flex flex-col items-end gap-2"
             style={{
                 marginBottom: 'env(safe-area-inset-bottom)',
                 marginRight: 'env(safe-area-inset-right)',
@@ -56,7 +54,7 @@ export default function GlobalSettingsButton() {
                         transition={{ duration: 0.15 }}
                         role="dialog"
                         aria-label="Paramètres"
-                        className="glass-strong rounded-2xl p-3 w-[min(260px,calc(100vw-2rem))] border border-cyan-300/25 shadow-[0_10px_30px_-10px_rgba(56,189,248,0.5)]"
+                        className="glass-strong rounded-2xl p-3 w-[min(310px,calc(100vw-2rem))] border border-cyan-300/25 shadow-[0_10px_30px_-10px_rgba(56,189,248,0.5)]"
                     >
                         <div className="text-[11px] text-slate-400 uppercase tracking-wider font-semibold mb-2 ml-1">
                             Paramètres
@@ -96,7 +94,7 @@ export default function GlobalSettingsButton() {
                 aria-label="Paramètres"
                 aria-expanded={open}
                 title="Paramètres"
-                className={`w-10 h-10 md:w-12 md:h-12 rounded-xl md:rounded-2xl glass-strong flex items-center justify-center hover:bg-white/[0.08] active:scale-95 transition-all shadow-[0_8px_28px_-8px_rgba(0,0,0,0.6)] border ${
+                className={`w-12 h-12 rounded-xl md:rounded-2xl glass-strong flex items-center justify-center hover:bg-white/[0.08] active:scale-95 transition-all shadow-[0_8px_28px_-8px_rgba(0,0,0,0.6)] border ${
                     open ? 'border-cyan-300/40 shadow-[0_0_18px_rgba(56,189,248,0.35)]' : 'border-white/10'
                 }`}
             >
