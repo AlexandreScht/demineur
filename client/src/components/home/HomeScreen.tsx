@@ -280,7 +280,7 @@ export default function HomeScreen({
                 <h1 className="font-black tracking-tighter">
                     DEMINEURS
                 </h1>
-                <p className="text-violet-200 text-xs mt-2 tracking-[.25em] uppercase font-semibold">Co-op Minesweeper</p>
+                <p className="text-violet-200 text-xs mt-2 tracking-[.25em] uppercase font-semibold"><span className="whitespace-nowrap">Co-op</span> Minesweeper</p>
             </div>
 
             {!activeAccount ? (
@@ -369,7 +369,7 @@ export default function HomeScreen({
                         <span className="mode-icon"><Bomb /></span>
                         <span className="min-w-0">
                             <strong>DÉMINEUR</strong>
-                            <span className="block text-sm text-slate-300">Classique ou Infini · Solo & Co-op.</span>
+                            <span className="block text-sm text-slate-300">Classique ou Infini · Solo & <span className="whitespace-nowrap">Co-op</span>.</span>
                         </span>
                         <ChevronRight className="size-5" />
                     </button>
@@ -382,7 +382,7 @@ export default function HomeScreen({
                         <span className="mode-icon"><Hexagon /></span>
                         <span className="min-w-0">
                             <strong>HEXCELLS</strong>
-                            <span className="block text-sm text-slate-300">Classique ou Infini · Solo & Co-op.</span>
+                            <span className="block text-sm text-slate-300">Classique ou Infini · Solo & <span className="whitespace-nowrap">Co-op</span>.</span>
                         </span>
                         <ChevronRight className="size-5" />
                     </button>
