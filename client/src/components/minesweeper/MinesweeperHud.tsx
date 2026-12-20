@@ -1,6 +1,8 @@
 "use client";
 import { isInfiniteMode } from '@/utils/theme';
 import type { ThemeKey } from '@/utils/types';
+import type { Chrono } from '@/utils/chrono';
+import MinesweeperChrono from './MinesweeperChrono';
 import { ArrowLeft, Check, Copy, Flag as FlagIcon, Heart, Radar, Trophy } from 'lucide-react';
 
 export interface MinesweeperHudProps {
@@ -13,6 +15,7 @@ export interface MinesweeperHudProps {
     roomId: string;
     copied: boolean;
     hp: number;
+    chrono: Chrono;
     onLeaveRoom: () => void;
     onToggleScan: () => void;
     onCopyRoomId: () => void;
@@ -28,6 +31,7 @@ export default function MinesweeperHud({
     roomId,
     copied,
     hp,
+    chrono,
     onLeaveRoom,
     onToggleScan,
     onCopyRoomId,
@@ -72,6 +76,9 @@ export default function MinesweeperHud({
                      <div className="absolute bottom-0 left-2 right-2 h-[2px] rounded-full bg-rose-400" />
                  )}
              </div>
+
+             {/* Chrono — local, démarre au premier clic (cf. utils/chrono.ts) ; tick isolé dans son composant */}
+             <MinesweeperChrono chrono={chrono} />
 
              {/* Scanner — emerald accent when active */}
              <button
