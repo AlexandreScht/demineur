@@ -41,7 +41,7 @@ export default function MiniMap({ grid, scrollRef, cellPitchPx, maxSize = 110, s
         return { mapW: Math.round(w), mapH: Math.round(h) };
     }, [rows, cols, maxSize]);
 
-    useOverviewReserve(mapH ? mapH + 10 : 0, mapW ? mapW + 10 : 0);
+    useOverviewReserve(mapH ? mapH + 10 : 0);
 
     // Track scroll position.
     useEffect(() => {

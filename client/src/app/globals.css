@@ -294,8 +294,8 @@ body::after {
 /* Hide scrollbars */
 .no-scrollbar::-webkit-scrollbar { display: none; }
 .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
-body::-webkit-scrollbar { display: none; }
-body { -ms-overflow-style: none; scrollbar-width: none; }
+html::-webkit-scrollbar, body::-webkit-scrollbar { display: none; }
+html, body { -ms-overflow-style: none; scrollbar-width: none; }
 
 /* ── Board scrollbar — mobile themed ── */
 .board-scroll {
@@ -647,6 +647,8 @@ body:has(.social-content.fixed, .result-overlay) .settings { visibility: hidden;
   .game-column, .game-stage { flex: 1 1 0%; min-height: 0; }
   .board-slot { flex: 0 1 auto; min-height: 0; }
   .board-slot > .board-scroll { max-height: 100%; }
+  /* Minimap ouverte : la page défile pour dégager le coin ; les HUD collants ne doivent pas recouvrir le haut du plateau. */
+  .game-shell:has(.mine-slot):has(.overview) .sticky { position: static; }
 }
 .board-scroll {
   background-color: #0c1225;
@@ -676,26 +678,28 @@ body:has(.social-content.fixed, .result-overlay) .settings { visibility: hidden;
   .game-shell:has(.mine-slot), .game-shell:has(.mine-slot):has(.overview) {
     --overview-bottom: calc(max(1rem, var(--safe-bottom)) + 3.25rem);
     padding-top: calc(var(--safe-top) + .5rem);
-    padding-bottom: calc(4.5rem + var(--safe-bottom));
+    --shell-pad: calc(4.5rem + var(--safe-bottom));
+    padding-bottom: var(--shell-pad);
+  }
+  /* Minimap affichée : la page gagne exactement la hauteur qui amène le bas du plateau au-dessus du haut de la minimap
+     quand on la défile tout en bas. --overview-h sans repli : non défini (minimap fermée) => marge invalide => 0. */
+  .game-shell:has(.mine-slot):has(.overview) {
+    margin-bottom: max(0px, calc(var(--overview-bottom) + var(--overview-h) + .25rem - var(--shell-pad)));
   }
   .mine-slot { flex: 1 1 0%; container-type: size; }
-  /* La minimap (fixe, en bas à droite) ne retire sa hauteur au plateau que s'il passe sous elle en largeur : plateau
-     centré plus étroit que --wmax (écran moins deux fois minimap + marges), il tient dans toute la hauteur libre. */
+  /* La minimap (fixe, en bas à droite) flotte AU-DESSUS du plateau : elle ne change ni sa taille ni le nombre de lignes
+     visibles. Pour dégager le coin bas-droit, la page défile d'une marge (margin-bottom du shell, ci-dessous). */
   .mine-slot > .mine-board {
-    --band: calc(var(--overview-h, -.25rem) + .25rem);  /* hauteur que la minimap prend sous le plateau (0 sans minimap) */
-    --wmax: calc(100vw - 2 * (var(--overview-w, 0px) + 2rem));
     --chrome-x: calc(2 * var(--pad) + 2px);  /* marges internes + bordures */
     --chrome-y: calc(var(--chrome-x) + 2px);  /* + 2 px de marge d'arrondi */
     --fit-a: calc((100cqh - var(--chrome-y) - (var(--rows) - 1) * var(--gap)) / var(--rows));
-    --fit-b: calc((100cqh - var(--band) - var(--chrome-y) - (var(--rows) - 1) * var(--gap)) / var(--rows));
-    --fit-w: calc((var(--wmax) - var(--chrome-x) - (var(--cols) - 1) * var(--gap)) / var(--cols));
-    --fit: max(var(--fit-b), min(var(--fit-a), var(--fit-w)));  /* case qui tient (peut passer sous --cell-min) */
+    --fit: var(--fit-a);  /* case qui tient en hauteur (peut passer sous --cell-min) */
     --cell: max(var(--cell-min), var(--fit));
     /* Sous le plancher le plateau défile en hauteur : on lui laisse la place de sa barre verticale (0 sinon). */
     --sb: clamp(0px, calc((var(--cell-min) - var(--fit)) * 10000), var(--sb-room));
     --w: min(var(--board-w), 100cqw, calc(var(--cols) * var(--cell) + (var(--cols) - 1) * var(--gap) + var(--chrome-x) + var(--sb)));
     width: var(--w);
-    max-height: calc(100% - clamp(0px, calc((var(--w) - var(--wmax)) * 10000), var(--band)));
+    max-height: 100%;
   }
 }
 .mine-hud > div, .hex-hud .h-11, .rival, .hud-capsule {
@@ -707,10 +711,18 @@ body:has(.social-content.fixed, .result-overlay) .settings { visibility: hidden;
 .mine-hud button:focus-visible, .hex-hud button:focus-visible { outline-offset: -4px; }
 .hud-capsule, .duel-hud > div { flex-wrap: wrap; }
 .square-map { right: max(.75rem, env(safe-area-inset-right)); }
-/* Minimap affichée : la scène réserve sous le plateau la hauteur de la minimap (--overview-h, publiée par
-   useOverviewReserve). Fixe et interactive, la minimap ne recouvre ainsi aucune case, à aucun défilement. */
+/* Minimap affichée (Hexcells, et Démineur sur écran très bas où la page défile déjà) : la scène réserve sous le plateau
+   la hauteur de la minimap (--overview-h, publiée par useOverviewReserve). Démineur à hauteur d'écran : voir plus bas. */
 .game-shell:has(.overview) {
   padding-bottom: calc(var(--overview-bottom) + var(--overview-h, 0px) + .5rem);
+}
+/* Scène Démineur mobile à hauteur d'écran : même principe qu'à PC (la minimap flotte, la page défile d'une marge). */
+@media (max-width: 767px) and (min-height: 501px) {
+  .game-shell:has(.mine-slot):has(.overview) {
+    --shell-pad: calc(6rem + var(--safe-bottom));
+    padding-bottom: var(--shell-pad);
+    margin-bottom: max(0px, calc(var(--overview-bottom) + var(--overview-h) + .25rem - var(--shell-pad)));
+  }
 }
 @media (min-width: 768px) {
   .game-shell { padding-bottom: calc(5rem + var(--safe-bottom)); }

@@ -112,7 +112,7 @@ test('CSS PC : plancher, écart, marge et barre viennent des variables de boardF
   assert.ok(block.includes('(var(--cols) - 1) * var(--gap) + var(--chrome-x) + var(--sb)'), 'largeur : cases + écarts + marges + barre');
   assert.ok(block.includes('--sb: clamp(0px, calc((var(--cell-min) - var(--fit)) * 10000), var(--sb-room));'), 'place de la barre sous le plancher');
   assert.ok(block.includes('--w: min(var(--board-w), 100cqw,'), 'largeur bornée par le plafond et la scène (au-delà : défilement x)');
-  assert.ok(block.includes('max-height: calc(100% - clamp('), 'hauteur bornée par la zone libre (au-delà : défilement y)');
+  assert.ok(block.includes('max-height: 100%;'), 'hauteur bornée (sans retrait de minimap) par la zone libre (au-delà : défilement y)');
   assert.ok(!/\b4px\b|2\.5rem|\b40px\b|\b16px\b/.test(block), 'aucune cote de PC en dur dans le bloc');
   assert.ok(css.includes('.mine-board { width: min(var(--board-w), 100%); padding: var(--pad); }'), 'marge interne de PC');
   assert.ok(css.includes('.mine-board { width: min(var(--board-w-m), 100%); }'), 'largeur mobile inchangée');
@@ -146,23 +146,44 @@ test('plateaux Démineur (coop, Versus) : marge interne PC fournie par le CSS, h
   }
 });
 
-test('minimap : le plateau PC reste au-dessus d’elle et des commandes fixes, jusqu’à la dernière ligne', () => {
+test('minimap : elle flotte au-dessus du plateau (taille inchangée), la page défile d’une marge qui dégage le coin bas-droit', () => {
+  const block = css.match(/\.mine-slot > \.mine-board \{([^}]*)\}/)?.[1] ?? '';
+  assert.ok(!/--band|--wmax|--fit-b|--fit-w|overview/.test(block), 'le plateau ne dépend plus de la minimap');
+  assert.ok(block.includes('--fit: var(--fit-a);') && block.includes('max-height: 100%;'), 'taille de case et hauteur indépendantes de la minimap');
   const pcShell = css.match(/\.game-shell:has\(\.mine-slot\), \.game-shell:has\(\.mine-slot\):has\(\.overview\) \{([^}]*)\}/)?.[1] ?? '';
   const bottom = 1 + Number(pcShell.match(/--overview-bottom: calc\(max\(1rem, var\(--safe-bottom\)\) \+ ([\d.]+)rem\)/)?.[1]); // rem
-  const padding = Number(pcShell.match(/padding-bottom: calc\(([\d.]+)rem \+ var\(--safe-bottom\)\)/)?.[1]); // rem
+  const padding = Number(pcShell.match(/--shell-pad: calc\(([\d.]+)rem \+ var\(--safe-bottom\)\)/)?.[1]); // rem
   assert.ok(Number.isFinite(bottom) && Number.isFinite(padding), 'bas de scène et minimap de PC');
-  // Bande basse : boutons de 48 px à 16 px du bord + pastille Social de 4 px au-dessus = 68 px ; elle fait 72 px.
   assert.ok(padding * 16 >= 16 + 48 + 4, `bande basse ${padding} rem`);
-  // Minimap (au ras du bouton réglages : 16 + 48 = 64 px) + sa réserve sous le plateau (hauteur + .25 rem).
   assert.ok(bottom * 16 >= 16 + 48, 'minimap au-dessus du bouton réglages');
-  const band = css.match(/--band: calc\(var\(--overview-h, -\.25rem\) \+ \.25rem\);/);
-  assert.ok(band, 'réserve = hauteur de la minimap + .25 rem (0 sans minimap)');
-  // Bas du plateau (bande basse + réserve) au-dessus du haut de la minimap (bas + hauteur) : écart >= 0.
-  assert.ok(padding + 0.25 - bottom >= 0, `écart plateau - minimap ${(padding + 0.25 - bottom) * 16} px`);
-  assert.ok(css.includes('--wmax: calc(100vw - 2 * (var(--overview-w, 0px) + 2rem));'), 'largeur sous la minimap');
-  assert.ok(css.includes('max-height: calc(100% - clamp(0px, calc((var(--w) - var(--wmax)) * 10000), var(--band)));'), 'hauteur réduite sous la minimap');
+  const margin = 'margin-bottom: max(0px, calc(var(--overview-bottom) + var(--overview-h) + .25rem - var(--shell-pad)));';
+  assert.equal(css.split(margin).length - 1, 2, 'marge de page sous la scène : PC et mobile');
+  assert.ok(css.includes('.game-shell:has(.mine-slot):has(.overview) {\n    margin-bottom'), 'PC : marge seulement si minimap affichée');
+  assert.ok(!css.includes('var(--overview-h, 0px) - var(--shell-pad)'), '--overview-h sans repli : minimap fermée => 0 px');
+  assert.ok(/max-width: 767px\) and \(min-height: 501px\) \{\s*\.game-shell:has\(\.mine-slot\):has\(\.overview\) \{\s*--shell-pad: calc\(6rem/.test(css), 'mobile : même principe');
+  // Au bas de la page, le bas du plateau (bande + marge) dépasse le haut de la minimap (bas + hauteur) d'au moins .25 rem.
   const reserve = src('../src/utils/overviewReserve.ts');
-  assert.ok(reserve.includes("'--overview-h'") && reserve.includes("'--overview-w'"), 'taille de la minimap publiée');
+  assert.ok(reserve.includes("'--overview-h'") && !reserve.includes('--overview-w'), 'hauteur de la minimap publiée');
+  // Chiffré (px, safe-bottom = 0) : bas de la minimap, bande basse du plateau et marge de page, PC et mobile.
+  const mobileRoot = css.match(/@media \(max-width: 767px\) \{\s*:root \{([^}]*)\}/)?.[1] ?? '';
+  const pcMedia = css.match(/@media \(min-width: 768px\) and \(min-height: 501px\) \{([\s\S]*?)\n\}/)?.[1] ?? '';
+  const mobileShell = css.match(/max-width: 767px\) and \(min-height: 501px\) \{\s*\.game-shell:has\(\.mine-slot\):has\(\.overview\) \{([^}]*)\}/)?.[1] ?? '';
+  const re = /--overview-bottom: calc\(max\(1rem, var\(--safe-bottom\)\) \+ ([\d.]+)rem\)/;
+  const cases = [
+    ['PC', 16 * (1 + Number(pcMedia.match(re)?.[1])), 16 * Number(pcMedia.match(/--shell-pad: calc\(([\d.]+)rem/)?.[1]), 68, 72, 0],
+    ['mobile', 16 * (1 + Number(mobileRoot.match(re)?.[1])), 16 * Number(mobileShell.match(/--shell-pad: calc\(([\d.]+)rem/)?.[1]), 96, 96, 4],
+  ];
+  for (const [name, ob, pad, expOb, expPad, extra] of cases) {
+    assert.equal(ob, expOb, `${name} : --overview-bottom`);
+    assert.equal(pad, expPad, `${name} : --shell-pad`);
+    for (const H of [80, 120]) {
+      const margin = Math.max(0, ob + H + 4 - pad);
+      assert.equal(margin, H + extra, `${name}, H=${H} px : marge de page`);
+      assert.ok(pad + margin >= ob + H + 4, `${name}, H=${H} px : bas du plateau au moins .25 rem au-dessus de la minimap`);
+    }
+  }
+  assert.ok(/html::-webkit-scrollbar, body::-webkit-scrollbar \{ display: none; \}\s*html, body \{[^}]*scrollbar-width: none;/.test(css), 'html sans scrollbar (sinon 100cqw perd 15 px)');
+  assert.ok(/min-height: 501px\) \{[^@]*\.game-shell:has\(\.mine-slot\):has\(\.overview\) \.sticky \{ position: static; \}/.test(css), 'HUD collants neutralisés si minimap ouverte');
 });
 
 test('couleurs des cases du Démineur : celles d’avant Astra', () => {
