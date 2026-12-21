@@ -654,28 +654,46 @@ body:has(.social-content.fixed, .result-overlay) .settings { visibility: hidden;
   box-shadow: 0 18px 55px -22px #000b, inset 0 1px #ffffff12;
   max-width: 100%;
 }
-/* Plateau Démineur. Variables posées par mineBoardStyle (utils/boardFit.ts). Mobile : cases fixes de 30 px,
-   le plateau défile. PC : comme avant Astra, la largeur du plateau fait la taille des cases (pistes 1fr), mais
-   elle est aussi bornée pour que le plateau tienne EN HAUTEUR dans la zone libre de la scène : .mine-slot est un
-   conteneur de taille (100cqh = hauteur libre sous le HUD, au-dessus de la bande basse des commandes fixes).
-   Case = celle qui tient en hauteur, de --cell-min à 40 px (--board-w). Écrans bas (max-height: 500px) : la page
-   défile, seule la largeur compte. */
-.mine-board { width: min(var(--board-w), 100%); }
+/* Plateau Démineur. Variables posées par mineBoardStyle (utils/boardFit.ts : seule source du plancher de case
+   --cell-min, de l'écart --gap, de la marge interne --pad et de la réserve de barre --sb-room ; Grid.tsx et
+   gridHeight() lisent les mêmes cotes). Mobile : cases fixes de 30 px, le plateau défile.
+   PC : la largeur du plateau fait la taille des cases (pistes 1fr), bornée pour que le plateau tienne EN HAUTEUR dans
+   la zone libre de la scène : .mine-slot est un conteneur de taille (100cqh = hauteur libre sous le HUD, au-dessus de
+   la bande basse des commandes fixes). Case = celle qui tient, de --cell-min (28 px) à 40 px (--board-w). Si la
+   grille ne tient pas à --cell-min, la case reste à --cell-min et le plateau défile dans sa zone (x et/ou y) : sa
+   largeur n'est jamais inférieure à celle de la grille, barre verticale comprise (--sb). Écrans bas
+   (max-height: 500px) : la page défile, seule la largeur compte. */
+.mine-board { width: min(var(--board-w-m), 100%); }
+@media (min-width: 768px) {
+  .mine-board { width: min(var(--board-w), 100%); padding: var(--pad); }
+  /* Le HUD garde sa largeur max (max-w-7xl) ; le plateau, lui, dispose de toute la largeur de l'écran. */
+  .game-column:has(.mine-slot) { max-width: none; }
+  .mine-hud { margin-bottom: .5rem; }
+}
 @media (min-width: 768px) and (min-height: 501px) {
+  /* Marges de la scène réduites au strict nécessaire : 8 px en haut ; en bas, la bande des commandes fixes (boutons de
+     48 px à 16 px du bord + pastille Social, soit 72 px). La minimap se pose au ras du bouton réglages. */
+  .game-shell:has(.mine-slot), .game-shell:has(.mine-slot):has(.overview) {
+    --overview-bottom: calc(max(1rem, var(--safe-bottom)) + 3.25rem);
+    padding-top: calc(var(--safe-top) + .5rem);
+    padding-bottom: calc(4.5rem + var(--safe-bottom));
+  }
   .mine-slot { flex: 1 1 0%; container-type: size; }
   /* La minimap (fixe, en bas à droite) ne retire sa hauteur au plateau que s'il passe sous elle en largeur : plateau
      centré plus étroit que --wmax (écran moins deux fois minimap + marges), il tient dans toute la hauteur libre. */
-  .game-shell:has(.mine-slot):has(.overview) { padding-bottom: calc(5rem + var(--safe-bottom)); }
   .mine-slot > .mine-board {
     --band: calc(var(--overview-h, -.25rem) + .25rem);  /* hauteur que la minimap prend sous le plateau (0 sans minimap) */
     --wmax: calc(100vw - 2 * (var(--overview-w, 0px) + 2rem));
-    --chrome-y: calc(2.5rem + 4px);  /* marges internes + bordures + 2 px de marge d'arrondi */
-    --chrome-x: calc(2.5rem + 2px);
-    --fit-a: calc((100cqh - var(--chrome-y) - (var(--rows) - 1) * 4px) / var(--rows));
-    --fit-b: calc((100cqh - var(--band) - var(--chrome-y) - (var(--rows) - 1) * 4px) / var(--rows));
-    --fit-w: calc((var(--wmax) - var(--chrome-x) - (var(--cols) - 1) * 4px) / var(--cols));
-    --cell: max(var(--cell-min), var(--fit-b), min(var(--fit-a), var(--fit-w)));
-    --w: min(var(--board-w), 100cqw, calc(var(--cols) * var(--cell) + (var(--cols) - 1) * 4px + var(--chrome-x)));
+    --chrome-x: calc(2 * var(--pad) + 2px);  /* marges internes + bordures */
+    --chrome-y: calc(var(--chrome-x) + 2px);  /* + 2 px de marge d'arrondi */
+    --fit-a: calc((100cqh - var(--chrome-y) - (var(--rows) - 1) * var(--gap)) / var(--rows));
+    --fit-b: calc((100cqh - var(--band) - var(--chrome-y) - (var(--rows) - 1) * var(--gap)) / var(--rows));
+    --fit-w: calc((var(--wmax) - var(--chrome-x) - (var(--cols) - 1) * var(--gap)) / var(--cols));
+    --fit: max(var(--fit-b), min(var(--fit-a), var(--fit-w)));  /* case qui tient (peut passer sous --cell-min) */
+    --cell: max(var(--cell-min), var(--fit));
+    /* Sous le plancher le plateau défile en hauteur : on lui laisse la place de sa barre verticale (0 sinon). */
+    --sb: clamp(0px, calc((var(--cell-min) - var(--fit)) * 10000), var(--sb-room));
+    --w: min(var(--board-w), 100cqw, calc(var(--cols) * var(--cell) + (var(--cols) - 1) * var(--gap) + var(--chrome-x) + var(--sb)));
     width: var(--w);
     max-height: calc(100% - clamp(0px, calc((var(--w) - var(--wmax)) * 10000), var(--band)));
   }

@@ -1128,9 +1128,9 @@ export default function VersusGame({
 
   return (
     <GameContainer isExploding={isExploding} theme="coral">
-      <div className="game-stage flex flex-col items-center w-full p-2 md:p-4">
+      <div className={`game-stage flex flex-col items-center w-full p-2 ${isMs ? "md:p-1" : "md:p-4"}`}>
         {/* Opponent bar + personal HUD — sticky, float above the board */}
-        <div className="w-full max-w-6xl mb-3 md:mb-5 sticky top-0 z-30 flex flex-col gap-1.5 md:gap-2">
+        <div className={`w-full max-w-6xl mb-3 ${isMs ? "md:mb-2" : "md:mb-5"} sticky top-0 z-30 flex flex-col gap-1.5 md:gap-2`}>
           <OpponentBar
             opponent={opponent}
             format={match.config.format}
@@ -1226,7 +1226,7 @@ export default function VersusGame({
           <div className="board-slot mine-slot w-full">
             <div
               ref={boardRef}
-              className="board-scroll mine-board glass-strong p-1.5 md:p-5 rounded-xl md:rounded-2xl overflow-auto max-h-[calc(100dvh-220px)]"
+              className="board-scroll mine-board glass-strong p-1.5 rounded-xl md:rounded-2xl overflow-auto max-h-[calc(100dvh-220px)]"
               style={mineBoardStyle(msCols, msRows)}
             >
               <div

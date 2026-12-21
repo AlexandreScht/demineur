@@ -15,7 +15,7 @@ import { useCellGestures } from '@/utils/useCellGestures';
 import CellMarkMenu from '@/components/CellMarkMenu';
 import PartnerCursors from '@/components/PartnerCursors';
 import { Flag, HelpCircle, Bomb } from 'lucide-react';
-import { MOBILE_CELL, PC_MIN_CELL } from '@/utils/boardFit';
+import { MOBILE_CELL, PC_GAP, PC_MIN_CELL } from '@/utils/boardFit';
 
 interface GridProps {
   grid: GridData;
@@ -345,20 +345,22 @@ export default function Grid({ grid: serverGrid, roomId, isScanning, onScan, myR
             {...boardHandlers}
             ref={setBoard}
             // minWidth: when the column floor (30px on mobile, PC_MIN_CELL on PC) makes the tracks overflow, the board
-            // takes the grid's real width, so the partner cursors (percentages of this element) land on the same cell
-            // for everyone. (Not min-w-max on PC: the max-content of 1fr tracks would swell the cells.)
+            // takes the grid's real width (whatever scrolls in .board-scroll), so the partner cursors (percentages of
+            // this element) land on the same cell for everyone. (Not min-w-max on PC: the max-content of 1fr tracks
+            // would swell the cells.)
             className="game-board relative w-full h-full"
-            style={{ minWidth: isMobile ? 'max-content' : `${cols * PC_MIN_CELL + (cols - 1) * 4}px` }}
+            style={{ minWidth: isMobile ? 'max-content' : `${cols * PC_MIN_CELL + (cols - 1) * PC_GAP}px` }}
             onMouseMove={handleMouseMove}
             onMouseLeave={handleMouseLeave}
         >
+            {/* The md: gaps are PC_GAP (boardFit.ts), kept in step by tests/boardFit.test.mjs. */}
             <div
                 className="grid gap-x-[2px] gap-y-[2px] md:gap-x-1 md:gap-y-[4px]"
                 style={{
                     gridTemplateColumns: isMobile
                         ? `repeat(${cols}, ${MOBILE_CELL}px)`
                         // 1fr as before Astra: the board's width (page.tsx / VersusGame: .mine-board) sets the cell size,
-                        // down to PC_MIN_CELL, below which the wide boards scroll inside .board-scroll.
+                        // down to PC_MIN_CELL, below which the board scrolls inside .board-scroll (cells stay square).
                         : `repeat(${cols}, minmax(${PC_MIN_CELL}px, 1fr))`
                 }}
             >

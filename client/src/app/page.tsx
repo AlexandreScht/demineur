@@ -969,7 +969,7 @@ export default function Home() {
 
        {/* GAME BOARD WINDOW */}
        <div className="board-slot mine-slot w-full px-1 sm:px-0">
-            {/* Glass shell — mobile: scrolls both ways, width capped so the board keeps a margin. */}
+            {/* Glass shell — scrolls both ways when the grid does not fit (mobile: always; PC: below PC_MIN_CELL). The PC padding (md:) is --pad (globals.css). */}
             <div
                 ref={boardRef}
                 onPointerDownCapture={localActive ? event => {
@@ -979,7 +979,7 @@ export default function Home() {
                     local.current?.room.speculate(x,y);
                   }
                 } : undefined}
-                className="board-scroll mine-board glass-strong p-1.5 md:p-5 rounded-xl md:rounded-2xl overflow-auto max-h-[calc(100dvh-160px)]"
+                className="board-scroll mine-board glass-strong p-1.5 rounded-xl md:rounded-2xl overflow-auto max-h-[calc(100dvh-160px)]"
                 style={mineBoardStyle(boardCols, grid.length)}
             >
                 {/* Inner clip: height + overflow constrained only during the level-up slide animation. */}
