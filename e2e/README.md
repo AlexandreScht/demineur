@@ -20,3 +20,17 @@ Nettoyage du projet de test et de son volume Postgres, avec les mêmes variables
 docker ps -aq --filter label=claude.session=e2e | xargs -r docker rm -f
 docker compose down -v
 ```
+
+# Latence et pannes réseau (`e2e/latence/`)
+
+```sh
+sh e2e/latence/run.sh                              # toute la suite
+sh e2e/latence/run.sh 10-hexcells.test.mjs         # un fichier
+sh e2e/latence/run.sh 60-versus.test.mjs 61-versus-reprise.test.mjs   # Versus joué chez le client
+```
+
+Autonome : build de production (`NEXT_PUBLIC_LOCAL_FIRST=1`), base, serveur, proxy de latence (`proxy.mjs`) et Chromium, chacun dans un conteneur, détruits à la fin. Les lignes `MESURE` donnent les temps mesurés. `LATENCE_CACHE=<dossier>` réutilise les paquets téléchargés. La construction écrit plusieurs Go dans `$TMPDIR` : le placer sur disque si `/tmp` est un tmpfs limité.
+
+## Hors ligne total
+
+En production avec `NEXT_PUBLIC_LOCAL_FIRST=1`, `client/public/sw.js` garde la page et ses ressources. Coupe-circuit : construire avec `NEXT_PUBLIC_OFFLINE=0` (service worker désinscrit et caches vidés à la visite suivante).

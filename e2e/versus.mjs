@@ -201,10 +201,16 @@ for (const gameType of ['minesweeper', 'hexcells']) {
         });
 
         if (p1.state.boardIndex === 1 && p2.state.boardIndex === 1) {
-          if (!hex) {
+          // La couture n'existe qu'en Full : en Flash chaque plateau est une grille Flash indépendante.
+          if (!hex && style === 'full') {
             await t.test('plateau 1 · reprise révélée de la ligne du bas', () => {
               assertCarry(lastBoardZero, p1.state);
               assertCarry(lastBoardZero, p2.state);
+            });
+          } else if (!hex) {
+            await t.test('plateau 1 · Flash affiché directement, identique pour les deux', () => {
+              assert(cells(p1.state).some(opened), 'Aucune case révélée sur le plateau 1');
+              assert.deepEqual(visibleGrid(p1.state), visibleGrid(p2.state));
             });
           }
 

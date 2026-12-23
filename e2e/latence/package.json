@@ -1,0 +1,13 @@
+{
+  "name": "deminor-e2e-latence",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test --test-concurrency=1 --test-timeout=120000 *.test.mjs"
+  },
+  "dependencies": {
+    "playwright": "1.56.0",
+    "socket.io-client": "4.8.4"
+  }
+}

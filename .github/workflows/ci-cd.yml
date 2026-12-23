@@ -55,6 +55,8 @@ jobs:
 
       - name: Build Client
         working-directory: ./client
+        env:
+          NEXT_PUBLIC_LOCAL_FIRST: '1'
         run: pnpm run build
 
   # ------------------------------------------------------------------
@@ -86,6 +88,22 @@ jobs:
       - name: Test Server
         working-directory: ./server
         run: pnpm test
+
+  # ------------------------------------------------------------------
+  # CI: LATENCE ET PANNES RÉSEAU (build de production, LOCAL_FIRST=1)
+  # Ne bloque pas le déploiement : mesures sensibles à la charge du runner.
+  # ------------------------------------------------------------------
+  e2e_latence:
+    name: Latency & Offline E2E
+    runs-on: ubuntu-latest
+    if: github.event_name != 'schedule'
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Run latency and network failure tests
+        run: sh e2e/latence/run.sh
 
   # ------------------------------------------------------------------
   # CD: TEST DB MIGRATION — sur main uniquement
