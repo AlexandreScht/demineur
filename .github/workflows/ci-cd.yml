@@ -49,6 +49,11 @@ jobs:
         working-directory: ./client
         run: pnpm install
 
+      # Certains tests du client chargent le moteur du serveur, et avec lui ses dépendances.
+      - name: Install dependencies (Server)
+        working-directory: ./server
+        run: pnpm install
+
       - name: Test Client
         working-directory: ./client
         run: pnpm test
@@ -168,19 +173,31 @@ jobs:
     name: Deploy Server to Render
     needs: [test_migration]
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     environment: Production
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     steps:
       - name: Trigger Render Deploy Hook
         env:
           deploy_url: ${{ secrets.RENDER_DEPLOY_HOOK }}
+          server_url: ${{ vars.SERVER_URL || 'https://demineur-8m6u.onrender.com' }}
         run: |
           if [ -z "$deploy_url" ]; then
             echo "RENDER_DEPLOY_HOOK secret not set. Skipping deploy."
             exit 0
           fi
-          curl -X POST "$deploy_url"
+          curl -fsS -X POST "$deploy_url"
           echo "✅ Render deploy triggered successfully."
+          # Le client n'est publié qu'une fois le nouveau serveur en ligne (15 min au plus).
+          end=$((SECONDS + 900))
+          until curl -s --max-time 10 "$server_url/version" | grep -qF "\"commit\":\"$GITHUB_SHA\""; do
+            if [ "$SECONDS" -ge "$end" ]; then
+              echo "::error::Render ne sert toujours pas $GITHUB_SHA : client non publié."
+              exit 1
+            fi
+            sleep 10
+          done
+          echo "✅ Render sert $GITHUB_SHA."
 
   # ------------------------------------------------------------------
   # CD: DEPLOY CLIENT (Vercel) — uniquement si server deploy réussi

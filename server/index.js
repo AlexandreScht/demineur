@@ -28,6 +28,11 @@ app.get('/', (req, res) => {
   res.send('Server is alive');
 });
 
+// Commit servi (renseigné par Render) : la CI l'attend avant de publier le client.
+app.get('/version', (req, res) => {
+  res.set('Cache-Control', 'no-store').json({ commit: process.env.RENDER_GIT_COMMIT || null });
+});
+
 const server = http.createServer(app);
 const io = new Server(server, socketOptions);
 
