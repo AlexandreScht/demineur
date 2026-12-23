@@ -1,8 +1,9 @@
 'use strict';
 
-const MinesweeperGame = require('../gameLogic');
-const { HexcellsGame, DEFAULT_SETTINGS, PRESETS } = require('../hexGameLogic');
-const { toGridView, toCellView } = require('../views');
+const { DEFAULT_SETTINGS, PRESETS } = require('../hexGameLogic');
+const { toCellView } = require('../views');
+// Règles d'un joueur (ouvrir, marquer, plateau suivant, vue) : partagées avec la réplique du client.
+const versusPlayer = require('../engine/versusPlayer');
 const { createRng, randomSeed, randInt } = require('../rng');
 const { generateFlashMinesweeper, generateFlashHexcells } = require('../flash/flashGenerator');
 const { runTask: poolRunTask } = require('../workers/pool');
@@ -89,9 +90,7 @@ function sanitizeVersusConfig(raw = {}) {
   };
 }
 
-function cloneGrid(grid) {
-  return structuredClone(grid);
-}
+const { cloneGrid, revealHexGivens } = versusPlayer;
 
 function isBlueprint(value, gameType) {
   return Boolean(value) && value.gameType === gameType && Array.isArray(value.grid) && value.grid.length > 0;
@@ -129,14 +128,6 @@ function pickHexStartCell(game, seed) {
   return { col, row };
 }
 
-function revealHexGivens(game, clicked) {
-  for (const column of game.grid) {
-    for (const cell of column) {
-      if (cell !== clicked && cell.active && cell.isGiven && !cell.isMine) cell.revealed = true;
-    }
-  }
-}
-
 class VersusMatch {
   constructor({
     roomId, hostKey, config, masterSeed, disconnectGraceMs = 30000,
@@ -171,6 +162,8 @@ class VersusMatch {
     this.overtimeTimer = null;
     this.overtimeMsOverride = overtimeMsOverride;
     this.onOvertimeExpire = onOvertimeExpire;
+    // +1 à chaque partie (revanche comprise) : les actions d'une partie précédente sont reconnues.
+    this.matchNo = 0;
   }
 
   get format() { return this.config.format; }
@@ -270,24 +263,11 @@ class VersusMatch {
   }
 
   _newMinesweeperGame(rows, cols) {
-    const { minesweeperConfig: ms, infiniteOptions } = this.config;
-    const game = new MinesweeperGame(
-      rows, cols, ms.mines, this.format === 'infinite' ? 'infinite' : 'classic',
-      ms.hp, ms.difficulty, ms.scansAvailable, ms.allowLying, ms.lyingChance,
-      { noGuess: ms.noGuess, infiniteOptions },
-    );
-    game.scansAvailable = ms.scansAvailable;
-    game.initialScans = ms.scansAvailable;
-    return game;
+    return versusPlayer.newGame(this.config, { rows, cols });
   }
 
   _newHexGame(settings, seed) {
-    return new HexcellsGame({
-      mode: this.format === 'infinite' ? 'infinite' : 'classic',
-      settings,
-      infiniteOptions: this.config.infiniteOptions,
-      seed,
-    });
+    return versusPlayer.newGame(this.config, { settings, seed });
   }
 
   _generateMinesweeperBoard(boardIndex, seed, previousLastRow = null) {
@@ -471,34 +451,8 @@ class VersusMatch {
   }
 
   loadBoardForPlayer(player, boardIndex) {
-    const bp = this.getOrCreateBoard(boardIndex);
-    const previous = player.game;
-    let game;
-    if (bp.gameType === 'minesweeper') {
-      game = this._newMinesweeperGame(bp.rows, bp.cols);
-      if (previous) {
-        const { hp, initialHp, scansAvailable, initialScans, boardsCleared } = previous;
-        Object.assign(game, { hp, initialHp, scansAvailable, initialScans, boardsCleared });
-      }
-      game.minesCount = bp.minesCount;
-    } else {
-      game = this._newHexGame(bp.settings, `${this.masterSeed}:b:${boardIndex}`);
-      if (previous) {
-        const { mistakes, hintsLeft, initialHints, boardsCleared } = previous;
-        Object.assign(game, { mistakes, hintsLeft, initialHints, boardsCleared });
-      }
-      Object.assign(game, {
-        orient: bp.orient, cols: bp.cols, rows: bp.rows, totalMines: bp.totalMines, state: 'playing',
-      });
-    }
-    game.grid = cloneGrid(bp.grid);
-    game.isGenerated = true;
-    if (bp.gameType === 'hexcells') game.minesLeft = game.computeMinesLeft();
-
-    player.game = game;
-    player.boardIndex = boardIndex;
-    player.startCell = bp.startCell ? { ...bp.startCell } : null;
-    player.hasClickedCurrentBoard = boardIndex > 0 || this.config.style === 'flash';
+    const board = this.getOrCreateBoard(boardIndex);
+    versusPlayer.loadBoard(player, board, this.config, boardIndex, this._boardSeed(boardIndex));
   }
 
   start(requesterKey) {
@@ -509,6 +463,7 @@ class VersusMatch {
     if (this.players.size !== 2) return { ok: false, reason: 'NOT_ENOUGH_PLAYERS' };
 
     this.getOrCreateBoard(0);
+    this.matchNo += 1;
     this.status = 'playing';
     this.startSyncDone = false;
     this.startedAt = null;
@@ -522,6 +477,8 @@ class VersusMatch {
       Object.assign(player, {
         boardIndex: 0, boardsCleared: 0, finalBoardsCleared: null, finalProgressPct: null,
         rev: 0, alive: true, rematchWanted: false, game: null, startReady: false,
+        // Mode local : dernier numéro d'action reçu, dernier plateau envoyé à l'onglet pilote.
+        lastN: 0, sentBoard: -1,
       });
       this.loadBoardForPlayer(player, 0);
     }
@@ -571,15 +528,8 @@ class VersusMatch {
     }
 
     const nextIndex = player.boardIndex + 1;
-    this.getOrCreateBoard(nextIndex);
-    let rewards;
-    if (this.format === 'infinite') {
-      const result = player.game.applyBoardRewards();
-      rewards = this.gameType === 'hexcells' ? result.rewards : result;
-    }
-    player.boardsCleared = boardsCleared;
-    player.game.boardsCleared = boardsCleared;
-    this.loadBoardForPlayer(player, nextIndex);
+    const board = this.getOrCreateBoard(nextIndex);
+    const { rewards } = versusPlayer.advance(player, board, this.config, this._boardSeed(nextIndex));
     return { ok: true, exploded: false, boardAdvanced: true, rewards, boardIndex: nextIndex, boardsCleared };
   }
 
@@ -657,51 +607,44 @@ class VersusMatch {
         || x !== player.startCell.x || y !== player.startCell.y) {
         return { ok: false, reason: 'START_LOCKED' };
       }
-      const result = this._markStartReady(player);
-      if (result.startGo) {
-        for (const p of this.players.values()) {
-          p.hasClickedCurrentBoard = true;
-          p.game.processClick(p.startCell.x, p.startCell.y);
-        }
-      }
-      return result;
+      return this._readyOnStartCell(player);
     }
-    if (!Number.isInteger(x) || !Number.isInteger(y)) return { ok: false, ignored: true };
+    const result = versusPlayer.act(player, { k: 'o', x, y });
+    if (result.died) return this._handleDeath(player);
+    if (!result.ok) return { ok: false, ignored: true };
+    touched?.push(...result.changes);
+    if (result.cleared) return this._handleBoardCleared(player);
+    return { ok: true, exploded: result.exploded, boardAdvanced: false };
+  }
 
-    const { game } = player;
-    const { hitMine, changes } = game.processClick(x, y);
-    if (hitMine) {
-      game.hp -= 1;
-      game.grid[y][x].isOpen = true;
-      if (game.hp <= 0) return this._handleDeath(player);
-      touched?.push(game.grid[y][x]);
-      return { ok: true, exploded: true, boardAdvanced: false };
-    }
-    if (changes.length === 0) return { ok: false, ignored: true };
-    touched?.push(...changes);
-    if (game.checkWin()) return this._handleBoardCleared(player);
-    return { ok: true, exploded: false, boardAdvanced: false };
+  // Départ synchronisé en Full : au deuxième clic sur la case de départ, les deux s'ouvrent au même instant.
+  _readyOnStartCell(player) {
+    const result = this._markStartReady(player);
+    if (result.startGo) for (const p of this.players.values()) versusPlayer.openStart(p);
+    return result;
+  }
+
+  // Marque, scan ou indice : rien ne change hors du plateau du joueur.
+  _playTool(player, action, touched) {
+    const result = versusPlayer.act(player, action);
+    if (!result.ok) return { ok: false, ignored: true };
+    touched?.push(...result.changes);
+    if (result.scan) return { ok: true, scan: result.scan };
+    return result.lastHint ? { ok: true, lastHint: result.lastHint } : { ok: true };
   }
 
   msFlag(accountKey, x, y, mark, touched = null) {
     if (!this.startSyncDone) return { ok: false, reason: 'START_LOCKED' };
     const player = this._activePlayer(accountKey, 'minesweeper');
     if (!player) return { ok: false };
-    const cell = Number.isInteger(x) && Number.isInteger(y) ? player.game.toggleFlag(x, y, mark) : null;
-    if (!cell) return { ok: false, ignored: true };
-    touched?.push(cell);
-    return { ok: true };
+    return this._playTool(player, { k: 'f', x, y, mark }, touched);
   }
 
   msScan(accountKey, x, y, touched = null) {
     if (!this.startSyncDone) return { ok: false, reason: 'START_LOCKED' };
     const player = this._activePlayer(accountKey, 'minesweeper');
     if (!player) return { ok: false };
-    if (!Number.isInteger(x) || !Number.isInteger(y)) return { ok: false, ignored: true };
-    const scan = player.game.scanCell(x, y);
-    if (!scan) return { ok: false, ignored: true };
-    touched?.push(scan.cell);
-    return { ok: true, scan };
+    return this._playTool(player, { k: 's', x, y }, touched);
   }
 
   hexReveal(accountKey, col, row, touched = null) {
@@ -713,41 +656,79 @@ class VersusMatch {
         || col !== player.startCell.col || row !== player.startCell.row) {
         return { ok: false, reason: 'START_LOCKED' };
       }
-      const result = this._markStartReady(player);
-      if (result.startGo) {
-        for (const p of this.players.values()) {
-          const { game, startCell } = p;
-          p.hasClickedCurrentBoard = true;
-          revealHexGivens(game, game.grid[startCell.col][startCell.row]);
-          game.reveal(startCell.col, startCell.row);
-        }
-      }
-      return result;
+      return this._readyOnStartCell(player);
     }
 
-    const result = player.game.reveal(col, row);
-    if (result.ignored) return { ok: false, ignored: true };
+    const result = versusPlayer.act(player, { k: 'o', x: col, y: row });
+    if (!result.ok) return { ok: false, ignored: true };
     touched?.push(...result.changes);
-    if (result.lost) return this._handleDeath(player);
-    if (result.won) return this._handleBoardCleared(player);
-    return { ok: true, exploded: Boolean(result.hitMine), boardAdvanced: false };
+    if (result.died) return this._handleDeath(player);
+    if (result.cleared) return this._handleBoardCleared(player);
+    return { ok: true, exploded: result.exploded, boardAdvanced: false };
   }
 
   hexFlag(accountKey, col, row, mark, touched = null) {
     if (!this.startSyncDone) return { ok: false, reason: 'START_LOCKED' };
     const player = this._activePlayer(accountKey, 'hexcells');
     if (!player) return { ok: false };
-    if (!player.game.toggleFlag(col, row, mark)) return { ok: false, ignored: true };
-    touched?.push(player.game.grid[col][row]);
-    return { ok: true };
+    return this._playTool(player, { k: 'f', x: col, y: row, mark }, touched);
   }
 
   hexHint(accountKey) {
     if (!this.startSyncDone) return { ok: false, reason: 'START_LOCKED' };
     const player = this._activePlayer(accountKey, 'hexcells');
     if (!player) return { ok: false };
-    const hint = player.game.useHint();
-    return hint ? { ok: true, lastHint: hint } : { ok: false, ignored: true };
+    return this._playTool(player, { k: 'h' }, null);
+  }
+
+  // --- Mode local : le client joue sur sa réplique et envoie ses actions numérotées (versus:play) ---
+
+  // Une action { b, k, x, y, mark } : mêmes règles que les événements actuels. Sans effet avant le go, sur un
+  // autre plateau que celui du joueur, ou pour une marque qui n'est pas explicite.
+  playAction(accountKey, { b, k, x, y, mark } = {}, touched = null) {
+    const player = this.players.get(accountKey);
+    if (!this.startSyncDone || !player || b !== player.boardIndex) return { ok: false };
+    const hex = this.gameType === 'hexcells';
+    if (k === 'o') {
+      return hex ? this.hexReveal(accountKey, x, y, touched) : this.msClick(accountKey, x, y, touched);
+    }
+    if (k === 'f') {
+      if (mark !== 0 && mark !== 1 && mark !== 2) return { ok: false };
+      return hex ? this.hexFlag(accountKey, x, y, mark, touched) : this.msFlag(accountKey, x, y, mark, touched);
+    }
+    if (k === 's') return this.msScan(accountKey, x, y, touched);
+    if (k === 'h') return this.hexHint(accountKey);
+    return { ok: false };
+  }
+
+  hasBoard(boardIndex) {
+    return this.format === 'infinite' || boardIndex < this.config.rounds;
+  }
+
+  // Plateau déjà prêt, sans le faire passer dans sharedBoards (qui ne liste que les plateaux demandés).
+  peekBoard(boardIndex) {
+    if (!this.hasBoard(boardIndex)) return null;
+    return this.sharedBoards.get(boardIndex) ?? this.prefetchedBoards.get(this._boardSeed(boardIndex)) ?? null;
+  }
+
+  packBoard(board) {
+    return versusPlayer.packBoard(board, this.config);
+  }
+
+  getSummary(accountKey) {
+    return versusPlayer.summary(this.players.get(accountKey));
+  }
+
+  // Ce qu'il faut à un client local pour jouer sans attendre le serveur : SON plateau et le suivant s'il est
+  // prêt. Jamais de graine, ni rien du plateau de l'adversaire.
+  getLocalState(accountKey) {
+    const player = this.players.get(accountKey);
+    const b = player.boardIndex + 1;
+    const next = this.peekBoard(b);
+    return {
+      m: this.matchNo, n: player.lastN, now: Date.now(), ...versusPlayer.snapshot(player),
+      next: next ? { b, wire: this.packBoard(next) } : null,
+    };
   }
 
   finishMatch(winnerKey, loserKey, reason) {
@@ -825,36 +806,12 @@ class VersusMatch {
   getPlayerState(accountKey, { reveal = false } = {}) {
     const player = this.players.get(accountKey);
     if (!player?.game) return null;
-    const { game, startCell, boardIndex, boardsCleared } = player;
-    const progressPct = this.getProgressPct(player);
-    const startSync = this.getStartSyncFor(accountKey);
-    const maskFlash = this.config.style === 'flash' && !this.startSyncDone && !reveal;
-    if (this.gameType === 'minesweeper') {
-      const grid = maskFlash
-        ? game.grid.map(row => row.map(({ x, y }) => ({ x, y, isOpen: false, flag: 0, scanned: null })))
-        : toGridView(game.grid, { reveal });
-      return {
-        gameType: 'minesweeper', grid,
-        hp: game.hp, maxHp: game.initialHp, mines: game.minesCount,
-        scansAvailable: game.scansAvailable, maxScans: game.initialScans, startCell, boardIndex, boardsCleared,
-        progressPct, startSync,
-      };
-    }
-
-    const view = game.toClientView({ revealAll: reveal });
-    if (maskFlash) {
-      view.grid = view.grid.map(column => column.map(({ col, row, active }) => ({
-        col, row, active, revealed: false, flagged: false,
-      })));
-      view.lineHints = null;
-      view.minesPlaced = false;
-    }
-    if (this.config.style === 'full' && !player.hasClickedCurrentBoard && !reveal) view.lineHints = null;
-    return {
-      gameType: 'hexcells', view, mistakes: game.mistakes, mistakesAllowed: game.settings.mistakesAllowed,
-      hintsLeft: game.hintsLeft, maxHints: game.initialHints, startCell, boardIndex, boardsCleared,
-      progressPct, startSync,
-    };
+    return versusPlayer.view(player, this.config, {
+      reveal,
+      hidden: this.config.style === 'flash' && !this.startSyncDone && !reveal,
+      startSync: this.getStartSyncFor(accountKey),
+      progress: this.getProgressPct(player),
+    });
   }
 
   // Corps de `versus:delta` pour la dernière action « ordinaire » du joueur (ni plateau suivant, ni mort,
@@ -886,18 +843,7 @@ class VersusMatch {
 
   getProgressPct(player) {
     if (this.config.style === 'flash' && !this.startSyncDone) return 0;
-    if (!player?.game) return 0;
-    const isHex = this.gameType === 'hexcells';
-    let safe = 0;
-    let opened = 0;
-    for (const group of player.game.grid) {
-      for (const cell of group) {
-        if (cell.isMine || (isHex && !cell.active)) continue;
-        safe += 1;
-        if (isHex ? cell.revealed : cell.isOpen) opened += 1;
-      }
-    }
-    return safe === 0 ? 0 : Math.round(100 * opened / safe);
+    return versusPlayer.progressPct(player);
   }
 
   computeProgressPct(player) {

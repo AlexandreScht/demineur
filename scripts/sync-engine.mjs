@@ -6,33 +6,21 @@
 //   node scripts/sync-engine.mjs --check   n'écrit rien, sort en erreur si la copie est périmée
 //
 // flashGenerator.js n'est volontairement PAS copié : il reste réservé au Versus serveur.
-import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import version from '../server/engine/version.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 export const SRC_DIR = join(ROOT, 'server');
 export const DEST_DIR = join(ROOT, 'client', 'src', 'engine');
 
-export const ENGINE_FILES = [
-  'rng.js',
-  'gameLogic.js',
-  'minesweeperSolver.js',
-  'solver/constraintEngine.js',
-  'hexGameLogic.js',
-  'hexSolver.js',
-  'hex/geometry.js',
-  'hex/shape.js',
-  'views.js',
-  'engine/msRoom.js',
-  'engine/compactBoard.js', 'engine/stateHash.js', 'engine/msJournal.js',
-];
+export const { ENGINE_FILES } = version;
 
 export const HEADER_LINE = '// GÉNÉRÉ depuis server/ — ne pas éditer';
 export const header = rel => `${HEADER_LINE}\n// Source : server/${rel} — modifier la source puis lancer : node scripts/sync-engine.mjs\n`;
 
-const sha256 = buf => createHash('sha256').update(buf).digest('hex');
+const { sha256, versionOf } = version;
 
 // Contenu attendu de la copie et du manifeste, calculé depuis les sources (sans rien écrire).
 export function buildEngine() {
@@ -41,7 +29,7 @@ export function buildEngine() {
     return { rel, source, copy: Buffer.concat([Buffer.from(header(rel), 'utf8'), source]), sha256: sha256(source) };
   });
   const hashes = Object.fromEntries(files.map(f => [f.rel, f.sha256]));
-  const engineVersion = sha256(files.map(f => `${f.rel}:${f.sha256}\n`).join('')).slice(0, 16);
+  const engineVersion = versionOf(hashes);
   const manifest = `${JSON.stringify({ engineVersion, files: hashes }, null, 2)}\n`;
   return { files, manifest, engineVersion };
 }

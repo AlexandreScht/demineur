@@ -8,19 +8,28 @@ const {
 } = require('../rooms');
 const { createGame, replay, ended, initPayload } = require('../engine/msJournal');
 const { loadSnapshot } = require('../engine/compactBoard');
-const { registerHandoff, confirmAction } = require('./handoff');
+const { createHexGame, serializeHex, restoreHex, validSeed } = require('../engine/hexRoom');
+const { engineVersion } = require('../engine/version');
+const pool = require('../workers/pool');
+const { registerHandoff, confirmAction, sendHexInit, releaseIfAlone } = require('./handoff');
 const { initIdentity } = require('./minesweeper');
 const { createWindowLimiter } = require('../rateLimit');
+const { socketSupportsBoard } = require('../deltaSupport');
+const coop = require('./coop');
 
 // The client sends a batch every 250 ms; a backlog is drained one round trip at a time.
 const SYNC_MAX_PER_SECOND = 20;
 const PROBE_MS = 1500;
+// Un lot Hexcells peut générer plusieurs niveaux.
+const HEX_REPLAY_TIMEOUT_MS = 15000;
 // Local games of one account kept by the server at once (tabs, devices). Beyond, the oldest games without
 // a member are dropped; if all are in use, opening another one is refused.
 const MAX_CLIENT_ROOMS_PER_ACCOUNT = 4;
 
 const conflict = { conflict: 'writer' };
 const validId = (id) => typeof id === 'string' && id.length > 0 && id.length <= 100;
+const isHex = (room) => room.gameType === 'hexcells';
+const hexOver = (game) => game.state === 'won' || game.state === 'lost';
 
 // Open, restore, push and handoff of a game run one at a time: each step re-reads a state that no other
 // step can change while it awaits (probe, replay, SQL).
@@ -51,9 +60,9 @@ async function hostAlive(io, room) {
 async function updatePresence(room, ctx) {
   const { pseudo, tag } = room.owner;
   const g = room.game;
-  const fields = ended(g)
+  const fields = (isHex(room) ? hexOver(g) : ended(g))
     ? { currentRoomId: null, gameMode: null, gameDifficulty: null, gameLevel: null }
-    : { currentRoomId: room.id, gameMode: g.mode, gameDifficulty: g.difficulty, gameLevel: g.level };
+    : { currentRoomId: room.id, gameMode: g.mode, gameDifficulty: room.difficulty || g.difficulty, gameLevel: g.level };
   try {
     await db
       .update(users)
@@ -86,6 +95,46 @@ function normalizeConfig(config) {
     });
   }
   return normalized;
+}
+
+// Même normalisation que le client : la graine et les réglages retenus reproduisent la partie.
+function normalizeHexConfig(config) {
+  if (!validSeed(config?.seed)) throw new Error('Configuration invalide');
+  const game = createHexGame(config);
+  return { mode: game.mode, settings: game.settings, infiniteOptions: game.infiniteOptions, seed: config.seed };
+}
+
+// Numéros d'un lot : les actions déjà appliquées sont ignorées, un trou fait redemander la suite.
+function pending(state, actions, seq) {
+  const batch = [];
+  for (const action of actions) {
+    if (!Number.isSafeInteger(action?.seq) || action.seq < 1) throw new Error('Séquence invalide');
+    if (action.seq <= seq) continue;
+    if (action.seq !== seq + 1) return { need: state.lastSeq + 1 };
+    batch.push(action);
+    seq++;
+  }
+  return { batch, seq };
+}
+
+// Comme `validate`, pour Hexcells : rejeu dans un worker, sans checkpoint.
+async function validateHex(state, actions) {
+  if (!Array.isArray(actions) || actions.length > 32) throw new Error('Lot invalide');
+  const { batch, seq, need } = pending(state, actions, state.lastSeq);
+  if (need) return { need };
+  if (!batch.length) return { seq };
+  let result;
+  try {
+    result = await pool.runTask('hex:replay',
+      { config: state.config, state: serializeHex(state.game), actions: batch }, { timeoutMs: HEX_REPLAY_TIMEOUT_MS });
+  } catch {
+    return { retry: true }; // pool saturé ou échéance : le journal n'est pas en cause
+  }
+  if (result.invalid) throw new Error(result.invalid);
+  const game = restoreHex(state.config, result.state);
+  const restarts = batch.filter((action) => action.k === 'r').length;
+  const changed = restarts > 0 || game.level !== state.game.level || hexOver(game);
+  return { seq, game, restarts, changed };
 }
 
 // A checkpoint cannot claim more levels than the actions it stands for: each one advances by one at most.
@@ -183,7 +232,13 @@ function registerSyncHandlers(io, socket, ctx) {
   }
 
   // Builds the state of a new room privately: nothing is published if the base or the journal is rejected.
-  async function restoredState(event, { config, base, log = [] }) {
+  async function restoredState(event, { kind, config, base, log = [] }) {
+    if (kind === 'hex') {
+      // Le journal arrive ensuite par lots ; un instantané venu du client n'est jamais accepté.
+      if (base) throw new Error('Checkpoint invalide');
+      const normalized = normalizeHexConfig(config);
+      return { state: { config: normalized, game: createHexGame(normalized), lastSeq: 0, gameNo: 1 } };
+    }
     const normalized = normalizeConfig(config);
     const state = { config: normalized, game: createGame(normalized), lastSeq: 0, gameNo: 1 };
     if (event !== 'restore') return { state };
@@ -205,8 +260,11 @@ function registerSyncHandlers(io, socket, ctx) {
     listen(event, async (data) => {
       const { gameId, writer, kind } = data;
       const owner = socket.userAccount;
-      if (!owner || kind !== 'ms' || !validId(gameId) || !validId(writer)) return conflict;
+      if (!owner || (kind !== 'ms' && kind !== 'hex') || !validId(gameId) || !validId(writer)) return conflict;
+      // Autres règles que les nôtres (client ou serveur pas encore à jour) : la partie reste locale.
+      if (kind === 'hex' && data.engine !== engineVersion()) return { conflict: 'version' };
       let room = getRoomByGameId(gameId);
+      if (room && isHex(room) !== (kind === 'hex')) return conflict;
       if (room && !owns(room, data)) return conflict;
       if (room && room.hostId !== socket.id && room.members.has(room.hostId)) {
         const probed = room.hostId;
@@ -226,11 +284,14 @@ function registerSyncHandlers(io, socket, ctx) {
         leaveOtherGames(null);
         const hostKey = ctx.accKey(owner.pseudo, owner.tag);
         if (!reserveSlot(hostKey)) return { conflict: 'limit' };
-        let id;
-        do {
-          id = randomUUID().slice(0, 6).toUpperCase();
-        } while (rooms.has(id));
-        room = createRoom({ id, game: restored.state.game, hostKey });
+        // Salle recréée après un redémarrage : elle garde son code si possible, l'invité l'y retrouve.
+        let id = event === 'restore' && kind === 'ms' && typeof data.roomId === 'string'
+          && /^[0-9A-F]{6}$/.test(data.roomId) ? data.roomId : null;
+        while (!id || rooms.has(id)) id = randomUUID().slice(0, 6).toUpperCase();
+        room = createRoom({
+          id, game: restored.state.game, hostKey, gameType: kind === 'hex' ? 'hexcells' : 'minesweeper',
+        });
+        if (kind === 'hex') room.difficulty = 'custom';
         Object.assign(room, {
           gameId,
           writer,
@@ -248,17 +309,23 @@ function registerSyncHandlers(io, socket, ctx) {
       addMember(room.id, socket.id, { accountKey: room.hostKey, role: 'P1' });
       socket.join(room.id);
       emitRoomPresence(io, room.id);
+      // L'hôte se croit encore en coop : le retour en solo est parti vers sa connexion coupée. On le refait, état et
+      // coups déjà appliqués compris (releaseIfAlone plus bas).
+      if (data.coop === true && !fresh && room.coop && room.authority === 'client') room.authority = 'server';
       if (room.authority === 'server') {
-        socket.emit('init_game', { ...initPayload(room.game, 'P1'), ...initIdentity(room) });
+        if (isHex(room)) sendHexInit(room, socket);
+        else if (socketSupportsBoard(socket)) coop.sendState(room, socket, 'join');
+        else socket.emit('init_game', { ...initPayload(room.game, 'P1'), ...initIdentity(room) });
         socket.emit('sync:authority', {
           roomId: room.id,
           authority: 'server',
           seq: room.lastSeq,
           resumed: true,
         });
-        confirmAction(io, room, socket, {});
+        if (!isHex(room)) confirmAction(io, room, socket, {});
+        releaseIfAlone(io, room); // partenaire parti pendant notre absence : retour en solo
       }
-      if (fresh) await updatePresence(room, ctx);
+      if (fresh) void updatePresence(room, ctx); // la réponse n'attend pas la base (updatePresence gère ses erreurs)
       return { roomId: room.id, ackSeq: room.lastSeq, authority: room.authority, ...(need ? { need } : {}) };
     });
 
@@ -270,13 +337,15 @@ function registerSyncHandlers(io, socket, ctx) {
     room.busy = true;
     try {
       const startSeq = room.lastSeq;
-      const result = await validate(room, data.actions, data.base);
-      if (result.need) return result;
+      const result = isHex(room)
+        ? await validateHex(room, data.actions)
+        : await validate(room, data.actions, data.base);
+      if (result.need || result.retry) return result;
       // Re-checked after the replay: the room may have changed hands meanwhile.
       if (!writes(room, data) || room.lastSeq !== startSeq || getRoom(room.id) !== room) return conflict;
       if (result.game) {
         commit(room, result);
-        if (result.changed) await updatePresence(room, ctx);
+        if (result.changed) void updatePresence(room, ctx);
       }
       return { ackSeq: room.lastSeq };
     } finally {

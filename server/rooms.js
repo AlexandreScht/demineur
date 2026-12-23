@@ -139,6 +139,10 @@ function addMember(roomId, socketId, { accountKey = null, role = null } = {}) {
   return member;
 }
 
+// Prévenu de chaque départ d'une salle ; `dropped` : coupure plutôt que départ volontaire (handlers/handoff.js).
+let memberLeft = () => {};
+const onMemberLeft = (listener) => { memberLeft = listener; };
+
 function removeMember(roomId, socketId) {
   const room = getRoom(roomId);
   if (!room) return false;
@@ -146,6 +150,7 @@ function removeMember(roomId, socketId) {
   const removed = room.members.delete(socketId);
   room.lastActivity = Date.now();
   if (removed && room.members.size === 0) scheduleEmptyRoomCleanup(room);
+  if (removed) memberLeft(room, socketId, false);
   return removed;
 }
 
@@ -156,6 +161,7 @@ function removeSocketFromAllRooms(socketId) {
       room.lastActivity = Date.now();
       if (room.members.size === 0) scheduleEmptyRoomCleanup(room);
       affectedRoomIds.push(roomId);
+      memberLeft(room, socketId, true);
     }
   }
   return affectedRoomIds;
@@ -204,4 +210,5 @@ module.exports = {
   emitRoomPresence,
   dropStaleSubscribers,
   leaveAllRooms,
+  onMemberLeft,
 };

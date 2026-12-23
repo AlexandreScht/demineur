@@ -33,6 +33,10 @@ const handlers = {
   'versus:board'(payload) {
     return require('../versus/match').VersusMatch.generateBlueprint(payload);
   },
+  // Lot d'un journal Hexcells local : les générations de niveau se calculent hors de la boucle principale.
+  'hex:replay'(payload) {
+    return require('../engine/hexRoom').replayBatch(payload);
+  },
   'hex:generate': notImplemented('hex:generate'),
   'flash:generate': notImplemented('flash:generate'),
 };

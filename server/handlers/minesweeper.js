@@ -6,14 +6,19 @@ const { eq, and } = require('drizzle-orm');
 const {
   normalizeMode, createRoom, getLiveRoom, addMember, removeMember, emitRoomPresence, dropStaleSubscribers,
 } = require('../rooms');
-const { toGridView } = require('../views');
-const { applyMsAction, extractGameConfig } = require('../engine/msRoom');
+const { toCellView, toGridView } = require('../views');
+const { applyMsAction, completeLevel, precomputeNextLevel } = require('../engine/msRoom');
+const { applyOp } = require('../engine/coopOps');
 const { ended } = require('../engine/msJournal');
 const { runTask } = require('../workers/pool');
 const { randomSeed } = require('../rng');
-const { requestHandoff, confirmAction, canPlay } = require('./handoff');
+const {
+  requestHandoff, confirmAction, canPlay, releaseIfAlone,
+} = require('./handoff');
 const { createIntervalGate } = require('../rateLimit');
 const { reply } = require('../ack');
+const { socketSupportsBoard, socketIdSupportsBoard } = require('../deltaSupport');
+const coop = require('./coop');
 
 const CURSOR_MIN_INTERVAL_MS = 25;
 // Même plafond que createGame (engine/msJournal.js) : une grille custom plus grande n'est jamais allouée.
@@ -53,6 +58,161 @@ function scheduleNextLevelPrecompute(payload) {
 
 const CLEARED_ROOM_FIELDS = { currentRoomId: null, gameMode: null, gameDifficulty: null, gameLevel: null };
 
+const buildInitPayload = (room, role) => {
+  const game = room.game;
+  const payload = {
+    ...initIdentity(room),
+    grid: toGridView(game),
+    hp: game.hp,
+    rows: game.rows,
+    cols: game.cols,
+    mines: game.minesCount,
+    scansAvailable: game.scansAvailable,
+    mode: game.mode,
+    difficulty: game.difficulty,
+    level: game.level,
+    initialHp: game.initialHp,
+    initialScans: game.initialScans,
+    infiniteOptions: game.infiniteOptions,
+    noGuess: game.noGuess,
+    boardsCleared: game.boardsCleared,
+  };
+  if (role) payload.role = role;
+  return payload;
+};
+
+// Init d'une socket : état complet de la coop pour un client récent, grille d'avant pour les autres.
+function sendInit(room, socket, role) {
+  if (socketSupportsBoard(socket)) coop.sendState(room, socket, 'join');
+  else socket.emit('init_game', buildInitPayload(room, role));
+}
+
+async function clearRoomAccounts(ctx, roomId, label, patch = CLEARED_ROOM_FIELDS) {
+  try {
+    const affected = await db.select().from(users).where(eq(users.currentRoomId, roomId));
+    await db.update(users).set(patch).where(eq(users.currentRoomId, roomId));
+    for (const u of affected) ctx.notifyFriendsAboutMe(u.pseudo, u.tag);
+  } catch (e) {
+    console.error(`DB Error (${label}):`, e);
+  }
+}
+
+// « Rejouer », d'un ancien (restart_game) comme d'un récent (coop:play `r`). Rend la mise à jour SQL.
+function restartRoom(io, room, socket, ctx) {
+  const roomId = room.id;
+  const oldGame = room.game;
+
+  // Restart uses the previous game's config as source of truth; client-sent
+  // params are ignored (a reloaded client has default setup state).
+  const safeMode = normalizeMode(oldGame.mode);
+  const safeDiff = oldGame.difficulty || 'medium';
+  const safeHp = oldGame.initialHp || 3;
+
+  let dRows, dCols, dMines;
+  let dScans = 0;
+  let dAllowLying = false;
+  let dLyingChance = 12.5;
+
+  if (safeDiff === 'custom') {
+    dRows = oldGame.rows;
+    dCols = oldGame.cols;
+    dMines = oldGame.initialMinesCount || oldGame.minesCount;
+    dScans = oldGame.customScans || 0;
+    dAllowLying = oldGame.allowLying || false;
+    dLyingChance = oldGame.lyingChance || 12.5;
+  } else {
+    const preset = ctx.getDifficultyPreset(safeDiff);
+    dRows = preset.rows;
+    dCols = preset.cols;
+    dMines = preset.mines;
+  }
+
+  oldGame.pending = false;
+  oldGame._nextLevelPromise = null;
+
+  const newGame = new MinesweeperGame(dRows, dCols, dMines, safeMode, safeHp, safeDiff, dScans, dAllowLying, dLyingChance, {
+    infiniteOptions: oldGame.infiniteOptions, noGuess: oldGame.noGuess,
+  });
+  newGame.initializeEmptyGrid();
+  newGame.level = 1;
+  room.game = newGame;
+  room.gameNo = (room.gameNo ?? 0) + 1;
+  room.lastActivity = Date.now();
+
+  // Remplacement du jeu, retour éventuel au solo et init sans attente intermédiaire : un clic arrivé pendant
+  // l'écriture SQL ne peut ni précéder l'init ni générer un plateau que le transfert ne saurait recharger.
+  coop.newBoard(room);
+  coop.broadcastState(io, room, 'restart'); // avant le retour en solo : la réplique connaît la nouvelle partie
+  confirmAction(io, room, socket, {}, true);
+  // A11: send each member their own role
+  if (room.members.size > 0) {
+    for (const [socketId, member] of room.members) {
+      if (!socketIdSupportsBoard(io, socketId)) io.to(socketId).emit('init_game', buildInitPayload(room, member.role));
+    }
+  } else {
+    io.to(roomId).emit('init_game', buildInitPayload(room));
+  }
+
+  return clearRoomAccounts(ctx, roomId, 'restart_game', {
+    gameMode: safeMode, gameDifficulty: safeDiff, gameLevel: 1, lastActive: new Date(),
+  });
+}
+
+// Action d'un client récent : même règle que dans sa réplique (engine/coopOps.js), puis annonce aux deux
+// protocoles. Tout se joue avant le premier `await` (niveau suivant, base).
+async function actRoom(io, room, socket, op, ctx) {
+  const game = room.game;
+  const result = applyOp(game, op);
+  if (!result.effect) return;
+  const roomId = room.id;
+  const infinite = game.mode !== 'classic';
+  const cells = () => result.cells.map((cell) => toCellView(cell));
+
+  if (op.k === 'g') {
+    room.coop.l = `${op.by}:${op.n}`;
+    game.pending = false; // la génération demandée par un ancien est périmée
+    precomputeNextLevel(game, scheduleNextLevelPrecompute);
+    coop.count(room);
+    coop.broadcastState(io, room, 'generated');
+    coop.emitLegacy(io, roomId, 'update_mines', { mines: game.minesCount });
+    coop.emitLegacy(io, roomId, 'update_grid', cells());
+  } else {
+    coop.broadcastOp(io, room, op, op.by);
+    if (result.hitMine) {
+      coop.emitLegacy(io, roomId, 'explosion', { x: op.x, y: op.y, hp: game.hp });
+      if (result.over) {
+        const mines = game.grid.flat().filter((cell) => cell.isMine).map((cell) => toCellView(cell, { reveal: true }));
+        coop.emitLegacy(io, roomId, 'game_over', { mines });
+      }
+    } else {
+      coop.emitLegacy(io, roomId, 'update_grid', cells());
+      if (op.k === 's') coop.emitLegacy(io, roomId, 'update_scans', { scansAvailable: game.scansAvailable });
+    }
+  }
+
+  if (result.cleared && !infinite) coop.emitLegacy(io, roomId, 'game_win');
+  if (!result.cleared || !infinite) {
+    confirmAction(io, room, socket, {});
+    if (result.cleared) await clearRoomAccounts(ctx, roomId, 'game_win');
+    else if (result.over) await clearRoomAccounts(ctx, roomId, 'game_over');
+    return;
+  }
+  let accounts;
+  await completeLevel(game, { generateNextLevel, isCurrent: () => room.game === game },
+    () => precomputeNextLevel(game, scheduleNextLevelPrecompute),
+    (payload) => {
+      coop.emitLegacy(io, roomId, 'level_complete', payload);
+      coop.newBoard(room);
+      coop.broadcastState(io, room, 'level', { rewards: payload.rewards });
+      confirmAction(io, room, socket, {}, true);
+      accounts = clearRoomAccounts(ctx, roomId, 'level_complete', { gameLevel: payload.level, lastActive: new Date() });
+    });
+  releaseIfAlone(io, room); // partenaire parti pendant la préparation du niveau
+  await accounts;
+}
+
+coop.define({ canPlay, act: actRoom, restart: restartRoom });
+
 // Une action sans effet (case déjà ouverte, drapeau…) n'émet au mieux qu'un update_grid vide.
 const hadEffect = events => events.some(({ name, payload }) => name !== 'update_grid' || payload.length > 0);
 
@@ -73,38 +233,7 @@ function registerMinesweeperHandlers(io, socket, ctx) {
     return { roomId: a, pseudo: b, tag: c };
   };
 
-  const buildInitPayload = (room, role) => {
-    const game = room.game;
-    const payload = {
-      ...initIdentity(room),
-      grid: toGridView(game),
-      hp: game.hp,
-      rows: game.rows,
-      cols: game.cols,
-      mines: game.minesCount,
-      scansAvailable: game.scansAvailable,
-      mode: game.mode,
-      difficulty: game.difficulty,
-      level: game.level,
-      initialHp: game.initialHp,
-      initialScans: game.initialScans,
-      infiniteOptions: game.infiniteOptions,
-      noGuess: game.noGuess,
-      boardsCleared: game.boardsCleared,
-    };
-    if (role) payload.role = role;
-    return payload;
-  };
-
-  const clearRoomAccounts = async (roomId, label, patch = CLEARED_ROOM_FIELDS) => {
-    try {
-      const affected = await db.select().from(users).where(eq(users.currentRoomId, roomId));
-      await db.update(users).set(patch).where(eq(users.currentRoomId, roomId));
-      for (const u of affected) notifyFriendsAboutMe(u.pseudo, u.tag);
-    } catch (e) {
-      console.error(`DB Error (${label}):`, e);
-    }
-  };
+  coop.registerCoop(io, socket, ctx);
 
   socket.on('create_room', async (raw) => {
     const data = asObject(raw);
@@ -153,6 +282,12 @@ function registerMinesweeperHandlers(io, socket, ctx) {
     room.gameNo = 1;
     addMember(roomId, socket.id, { accountKey: hostKey, role: 'P1' });
 
+    socket.join(roomId);
+    emitRoomPresence(io, roomId);
+    socket.emit('room_created', roomId);
+    sendInit(room, socket, 'P1');
+
+    // La réponse part avant l'écriture ; la requête est émise dans le même tour (connexion unique, ordre gardé).
     if (identity) {
       try {
         await db.update(users)
@@ -167,14 +302,8 @@ function registerMinesweeperHandlers(io, socket, ctx) {
       } catch (e) {
         console.error('DB Error (create_room):', e);
       }
+      notifyFriendsAboutMe(identity.pseudo, identity.tag);
     }
-
-    socket.join(roomId);
-    emitRoomPresence(io, roomId);
-    socket.emit('room_created', roomId);
-    socket.emit('init_game', buildInitPayload(room, 'P1'));
-
-    if (identity) notifyFriendsAboutMe(identity.pseudo, identity.tag);
   });
 
   socket.on('join_room', async (a, b, c) => {
@@ -187,12 +316,8 @@ function registerMinesweeperHandlers(io, socket, ctx) {
       if (!await requestHandoff(io, room) || getLiveRoom(roomId) !== room) {
         return socket.emit('error', 'Hôte injoignable');
       }
-      if (socket.disconnected) return;
-      const g = room.game;
-      if (g.mode === 'infinite' && g.isGenerated && !g._nextLevelPromise) {
-        const lastRow = g.grid.at(-1).map(cell => ({ ...cell, isOpen: true, flag: 0 }));
-        g._nextLevelPromise = scheduleNextLevelPrecompute({ config: extractGameConfig(g), lastRow });
-      }
+      if (socket.disconnected) return releaseIfAlone(io, room); // sinon l'hôte resterait seul en coop
+      if (!room.game._nextLevelPromise) precomputeNextLevel(room.game, scheduleNextLevelPrecompute);
     }
     const game = room.game;
     const identity = resolveIdentity(pseudo, tag);
@@ -213,7 +338,7 @@ function registerMinesweeperHandlers(io, socket, ctx) {
     dropStaleSubscribers(io, room);
     emitRoomPresence(io, roomId);
     // Init avant l'attente SQL : sinon les mises à jour diffusées entre-temps arriveraient avant la grille.
-    socket.emit('init_game', buildInitPayload(room, role));
+    sendInit(room, socket, role);
 
     if (identity) {
       try {
@@ -288,9 +413,14 @@ function registerMinesweeperHandlers(io, socket, ctx) {
   }
 
   const broadcast = ({ name, payload, to }) => {
-    if (payload === undefined) io.to(to).emit(name);
-    else io.to(to).emit(name, payload);
+    if (payload === undefined) coop.emitLegacy(io, to, name);
+    else coop.emitLegacy(io, to, name, payload);
   };
+
+  // Action d'un ancien qui a changé la partie : les clients récents la rejouent sur leur réplique.
+  const announce = (room, type, x, y) => coop.broadcastOp(io, room,
+    { k: type === 'flag_cell' ? 'f' : type === 'scan_cell' ? 's' : 'c', x, y,
+      mark: type === 'flag_cell' ? room.game.grid[y][x].flag : undefined }, socket.id);
 
   // `ack` (optionnel) : { ok } une fois l'état à jour émis ; refusé ou sans effet : { ok: false, reason }.
   for (const type of ['flag_cell', 'scan_cell']) {
@@ -299,7 +429,12 @@ function registerMinesweeperHandlers(io, socket, ctx) {
       const room = getMsRoom(data.roomId);
       if (!canPlay(room, socket)) return reply(ack, false, 'FORBIDDEN');
       if (room && !validCell(room.game, data.x, data.y)) return reply(ack, false, 'INVALID');
+      const mark = () => room?.game.grid[data.y][data.x].flag;
+      const before = mark();
       const { events } = applyRoomAction(type, data, broadcast);
+      if (events.length && (type === 'scan_cell' ? hadEffect(events) : mark() !== before)) {
+        announce(room, type, data.x, data.y);
+      }
       confirmAction(io, room, socket, data);
       reply(ack, hadEffect(events), room ? 'IGNORED' : 'NOT_FOUND');
     });
@@ -311,19 +446,35 @@ function registerMinesweeperHandlers(io, socket, ctx) {
     if (!canPlay(room, socket)) return reply(ack, false, 'FORBIDDEN');
     if (room && !validCell(room.game, data.x, data.y)) return reply(ack, false, 'INVALID');
     const game = room?.game;
+    // Plateau généré par ce clic : les clients récents reçoivent l'état complet, pas l'action.
+    const first = game && !game.isGenerated;
+    const board = room && coop.coopOf(room).b;
     let boundary = false;
     let accountUpdate;
     const { events } = await applyRoomAction('click_cell', data, event => {
       broadcast(event);
       const { name, payload, to } = event;
+      if (!first && (name === 'explosion' || (name === 'update_grid' && payload.length))) {
+        announce(room, 'click_cell', data.x, data.y);
+      }
       if (name === 'level_complete') {
         boundary = true;
-        accountUpdate = clearRoomAccounts(to, name, { gameLevel: payload.level, lastActive: new Date() });
+        coop.newBoard(room);
+        coop.broadcastState(io, room, 'level', { rewards: payload.rewards });
+        accountUpdate = clearRoomAccounts(ctx, to, name, { gameLevel: payload.level, lastActive: new Date() });
       } else if (name === 'game_win' || name === 'game_over') {
-        accountUpdate = clearRoomAccounts(to, name);
+        accountUpdate = clearRoomAccounts(ctx, to, name);
       }
     });
-    if (room?.game === game) confirmAction(io, room, socket, data, boundary);
+    // `l` encore vide : ni niveau passé, ni plateau d'un client récent arrivé avant celui du serveur.
+    if (first && room.game === game && game.isGenerated && room.coop.b === board && room.coop.l === null) {
+      coop.count(room);
+      coop.broadcastState(io, room, 'generated');
+    }
+    if (room?.game === game) {
+      confirmAction(io, room, socket, data, boundary);
+      releaseIfAlone(io, room); // partenaire parti pendant la génération ou le niveau suivant
+    }
     reply(ack, hadEffect(events), room ? 'IGNORED' : 'NOT_FOUND');
     if (accountUpdate) await accountUpdate;
   });
@@ -331,61 +482,8 @@ function registerMinesweeperHandlers(io, socket, ctx) {
   socket.on('restart_game', async (raw) => {
     const { roomId } = asObject(raw);
     const room = getMsRoom(roomId);
-    const oldGame = room && room.game;
-    if (!oldGame || !canPlay(room, socket)) return;
-
-    // Restart uses the previous game's config as source of truth; client-sent
-    // params are ignored (a reloaded client has default setup state).
-    const safeMode = normalizeMode(oldGame.mode);
-    const safeDiff = oldGame.difficulty || 'medium';
-    const safeHp = oldGame.initialHp || 3;
-
-    let dRows, dCols, dMines;
-    let dScans = 0;
-    let dAllowLying = false;
-    let dLyingChance = 12.5;
-
-    if (safeDiff === 'custom') {
-      dRows = oldGame.rows;
-      dCols = oldGame.cols;
-      dMines = oldGame.initialMinesCount || oldGame.minesCount;
-      dScans = oldGame.customScans || 0;
-      dAllowLying = oldGame.allowLying || false;
-      dLyingChance = oldGame.lyingChance || 12.5;
-    } else {
-      const preset = getDifficultyPreset(safeDiff);
-      dRows = preset.rows;
-      dCols = preset.cols;
-      dMines = preset.mines;
-    }
-
-    oldGame.pending = false;
-    oldGame._nextLevelPromise = null;
-
-    const newGame = new MinesweeperGame(dRows, dCols, dMines, safeMode, safeHp, safeDiff, dScans, dAllowLying, dLyingChance, {
-      infiniteOptions: oldGame.infiniteOptions, noGuess: oldGame.noGuess,
-    });
-    newGame.initializeEmptyGrid();
-    newGame.level = 1;
-    room.game = newGame;
-    room.gameNo = (room.gameNo ?? 0) + 1;
-    room.lastActivity = Date.now();
-
-    // Remplacement du jeu, retour éventuel au solo et init sans attente intermédiaire : un clic arrivé pendant
-    // l'écriture SQL ne peut ni précéder l'init ni générer un plateau que le transfert ne saurait recharger.
-    confirmAction(io, room, socket, {}, true);
-    // A11: send each member their own role
-    if (room.members.size > 0) {
-      for (const [socketId, member] of room.members) {
-        io.to(socketId).emit('init_game', buildInitPayload(room, member.role));
-      }
-    } else {
-      io.to(roomId).emit('init_game', buildInitPayload(room));
-    }
-
-    await clearRoomAccounts(roomId, 'restart_game', {
-      gameMode: safeMode, gameDifficulty: safeDiff, gameLevel: 1, lastActive: new Date(),
-    });
+    if (!room || !canPlay(room, socket)) return;
+    await restartRoom(io, room, socket, ctx);
   });
 }
 

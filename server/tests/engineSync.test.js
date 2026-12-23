@@ -15,9 +15,10 @@ const HEADER_LINE = '// GÉNÉRÉ depuis server/ — ne pas éditer';
 // Liste volontairement recopiée ici : un fichier retiré du script de synchronisation fait échouer le test.
 const EXPECTED_FILES = [
   'rng.js', 'gameLogic.js', 'minesweeperSolver.js', 'solver/constraintEngine.js',
-  'hexGameLogic.js', 'hexSolver.js', 'hex/geometry.js', 'hex/shape.js', 'views.js',
+  'hexGameLogic.js', 'hexSolver.js', 'hex/geometry.js', 'hex/shape.js', 'views.js', 'limits.js',
   'engine/msRoom.js',
-  'engine/compactBoard.js', 'engine/stateHash.js', 'engine/msJournal.js',
+  'engine/compactBoard.js', 'engine/stateHash.js', 'engine/msJournal.js', 'engine/hexRoom.js',
+  'engine/boardWire.js', 'engine/versusPlayer.js', 'engine/coopOps.js',
 ];
 const sha256 = buf => crypto.createHash('sha256').update(buf).digest('hex');
 

@@ -1,5 +1,7 @@
 const { v4: uuidv4 } = require('uuid');
-const { HexcellsGame } = require('../hexGameLogic');
+const {
+  createHexGame, restartGame, revealCell, nextLevel, hintResult, updatePayload, endPayload, buildHexInitPayload,
+} = require('../engine/hexRoom');
 const { db } = require('../db');
 const { users } = require('../db/schema');
 const { eq, and } = require('drizzle-orm');
@@ -10,7 +12,7 @@ const { createIntervalGate } = require('../rateLimit');
 const { socketSupportsDeltas, partitionRoomSockets, socketIdSupportsDeltas } = require('../deltaSupport');
 const { buildHexDelta } = require('../hexDelta');
 const { reply } = require('../ack');
-const { sanitizeHexSettings } = require('../limits');
+const { canPlay, requestHandoff } = require('./handoff');
 
 // Même seuil que cursor_move (handlers/minesweeper.js).
 const CURSOR_MIN_INTERVAL_MS = 25;
@@ -35,20 +37,6 @@ function resolveIdentity(socket, pseudo, tag) {
 function parseRoomArgs(a, b, c) {
   if (a && typeof a === 'object') return { roomId: a.roomId, pseudo: a.pseudo, tag: a.tag };
   return { roomId: a, pseudo: b, tag: c };
-}
-
-function buildHexInitPayload(roomId, game, role) {
-  const payload = {
-    roomId,
-    mode: game.mode,
-    settings: { ...game.settings },
-    infiniteOptions: { ...game.infiniteOptions },
-    level: game.level,
-    score: game.score,
-    view: game.toClientView({ revealAll: game.state === 'lost' || game.state === 'won' }),
-  };
-  if (role) payload.role = role;
-  return payload;
 }
 
 async function clearRoomAccounts(roomId, label, patch, notifyFriendsAboutMe, database = db) {
@@ -110,6 +98,13 @@ async function handleHexJoin(io, socket, ctx, rawArgs) {
     socket.emit('hex:error', { reason: 'Room not found' });
     return false;
   }
+  if (room.authority === 'client') {
+    if (!await requestHandoff(io, room) || getLiveRoom(roomId) !== room) {
+      socket.emit('hex:error', { reason: 'Hôte injoignable' });
+      return false;
+    }
+    if (socket.disconnected) return false;
+  }
 
   for (const r of socket.rooms) {
     if (r !== socket.id && r !== roomId) {
@@ -152,14 +147,7 @@ function registerHexcellsHandlers(io, socket, ctx) {
   // seule fois) et quand il n'y a pas de `touched`. Les autres reçoivent hex:update comme avant.
   const emitUpdate = (room, game, exploded, touched = null, { generated = false } = {}) => {
     const roomId = room.id;
-    const legacyPayload = () => ({
-      roomId,
-      view: game.toClientView(),
-      exploded,
-      mistakes: game.mistakes,
-      hintsLeft: game.hintsLeft,
-      gameState: game.state,
-    });
+    const legacyPayload = () => ({ roomId, ...updatePayload(game, exploded) });
     const { capable, legacy } = partitionRoomSockets(io, roomId);
     if (capable.length === 0) {
       io.to(roomId).emit('hex:update', legacyPayload());
@@ -181,13 +169,12 @@ function registerHexcellsHandlers(io, socket, ctx) {
       mode, settings, preset, difficulty, infiniteOptions, infinite, pseudo, tag,
     } = asObject(raw);
     const safeMode = normalizeMode(mode);
-    const game = new HexcellsGame({
+    const game = createHexGame({
       mode: safeMode,
       preset: preset || difficulty,
-      settings: sanitizeHexSettings(settings),
+      settings,
       infiniteOptions: infiniteOptions || infinite,
     });
-    game.initializeEmptyBoard();
 
     const roomId = uuidv4().substring(0, 6).toUpperCase();
     const identity = resolveIdentity(socket, pseudo, tag);
@@ -195,7 +182,12 @@ function registerHexcellsHandlers(io, socket, ctx) {
     const room = createRoom({ id: roomId, gameType: 'hexcells', kind: 'coop', hostKey, game });
     room.difficulty = difficulty || preset || 'custom';
     addMember(roomId, socket.id, { accountKey: hostKey, role: 'P1' });
+    socket.join(roomId);
+    emitRoomPresence(io, roomId);
+    socket.emit('hex:room_created', { roomId });
+    emitFullToSocket(io, room, socket, 'hex:init_game', buildHexInitPayload(roomId, game, 'P1'));
 
+    // La réponse part avant l'écriture ; la requête est émise dans le même tour (connexion unique, ordre gardé).
     if (identity) {
       await persistUser(database(), identity, ctx, {
         currentRoomId: roomId,
@@ -204,14 +196,8 @@ function registerHexcellsHandlers(io, socket, ctx) {
         gameLevel: 1,
         lastActive: new Date(),
       }, 'hex:create_room');
+      if (ctx.notifyFriendsAboutMe) ctx.notifyFriendsAboutMe(identity.pseudo, identity.tag);
     }
-
-    socket.join(roomId);
-    emitRoomPresence(io, roomId);
-    socket.emit('hex:room_created', { roomId });
-    emitFullToSocket(io, room, socket, 'hex:init_game', buildHexInitPayload(roomId, game, 'P1'));
-
-    if (identity && ctx.notifyFriendsAboutMe) ctx.notifyFriendsAboutMe(identity.pseudo, identity.tag);
   });
 
   socket.on('hex:join_room', async (a, b, c) => {
@@ -219,55 +205,45 @@ function registerHexcellsHandlers(io, socket, ctx) {
   });
 
   // `ack` (optionnel) : { ok } une fois l'état à jour émis ; refusé ou sans effet : { ok: false, reason }.
+  // Une salle tenue en local par son hôte n'accepte aucun coup du serveur (voir handlers/handoff.js).
+  const playable = (roomId) => {
+    const room = getHexRoom(roomId);
+    return room && canPlay(room, socket) ? room : null;
+  };
+
+  // `ack` (optionnel) : { ok } une fois l'état à jour émis ; refusé ou sans effet : { ok: false, reason }.
   socket.on('hex:reveal', async (payload, ack) => {
     const { roomId, col, row } = payload || {};
-    const room = getHexRoom(roomId);
+    const room = playable(roomId);
     if (!room) return reply(ack, false, 'NOT_FOUND');
     const game = room.game;
 
-    const result = game.reveal(col, row);
-    if (!result || result.ignored) return reply(ack, false, 'IGNORED');
+    const result = revealCell(game, col, row);
+    if (!result) return reply(ack, false, 'IGNORED');
     room.lastActivity = Date.now();
 
-    // Une défaite révèle toutes les mines : elles font partie de ce qui a changé.
-    const touched = result.lost
-      ? [...result.changes, ...game.grid.flat().filter(cell => cell.active && cell.isMine)]
-      : result.changes;
-    emitUpdate(room, game, !!result.hitMine, touched, { generated: Boolean(result.generated) });
+    emitUpdate(room, game, result.hitMine, result.touched, { generated: result.generated });
     reply(ack, true);
 
     if (result.won) {
       if (game.mode === 'infinite') {
-        // initializeNextLevel() already applies rewards and bumps level/score.
-        const next = game.initializeNextLevel();
-        emitFullToRoom(io, room, 'hex:level_complete', {
-          roomId,
-          level: next.level,
-          score: next.score,
-          streak: next.streak,
-          boardsCleared: next.boardsCleared,
-          rewards: next.rewards,
-          view: game.toClientView(),
-        });
+        // nextLevel() applique déjà les récompenses et fait avancer niveau et score.
+        emitFullToRoom(io, room, 'hex:level_complete', { roomId, ...nextLevel(game) });
         await clearRoomAccounts(roomId, 'hex:level_complete',
           { gameLevel: game.level, lastActive: new Date() }, ctx.notifyFriendsAboutMe, database());
       } else {
-        emitFullToRoom(io, room, 'hex:game_win', {
-          roomId, view: game.toClientView({ revealAll: true }), mistakes: game.mistakes,
-        });
+        emitFullToRoom(io, room, 'hex:game_win', { roomId, ...endPayload(game) });
         await clearRoomAccounts(roomId, 'hex:game_win', CLEARED_ROOM_FIELDS, ctx.notifyFriendsAboutMe, database());
       }
     } else if (result.lost) {
-      emitFullToRoom(io, room, 'hex:game_over', {
-        roomId, view: game.toClientView({ revealAll: true }), mistakes: game.mistakes,
-      });
+      emitFullToRoom(io, room, 'hex:game_over', { roomId, ...endPayload(game) });
       await clearRoomAccounts(roomId, 'hex:game_over', CLEARED_ROOM_FIELDS, ctx.notifyFriendsAboutMe, database());
     }
   });
 
   socket.on('hex:flag', (payload, ack) => {
     const { roomId, col, row, mark } = payload || {};
-    const room = getHexRoom(roomId);
+    const room = playable(roomId);
     if (!room) return reply(ack, false, 'NOT_FOUND');
     const res = room.game.toggleFlag(col, row, mark);
     if (!res) return reply(ack, false, 'IGNORED');
@@ -278,17 +254,9 @@ function registerHexcellsHandlers(io, socket, ctx) {
 
   socket.on('hex:hint', (raw) => {
     const { roomId } = asObject(raw);
-    const room = getHexRoom(roomId);
+    const room = playable(roomId);
     if (!room) return;
-    const game = room.game;
-    const hint = game.useHint();
-    if (hint) {
-      io.to(roomId).emit('hex:hint_result', {
-        roomId, col: hint.col, row: hint.row, action: hint.action, hintsLeft: hint.hintsLeft,
-      });
-    } else {
-      io.to(roomId).emit('hex:hint_result', { roomId, none: true, hintsLeft: game.hintsLeft });
-    }
+    io.to(roomId).emit('hex:hint_result', { roomId, ...hintResult(room.game) });
   });
 
   // Les clients émettent au plus toutes les 35 ms : on n'écarte que les rafales plus rapprochées.
@@ -314,15 +282,9 @@ function registerHexcellsHandlers(io, socket, ctx) {
 
   socket.on('hex:restart', async (raw) => {
     const { roomId } = asObject(raw);
-    const room = getHexRoom(roomId);
+    const room = playable(roomId);
     if (!room) return;
-    const oldGame = room.game;
-    const newGame = new HexcellsGame({
-      mode: oldGame.mode,
-      settings: { ...oldGame.settings },
-      infiniteOptions: { ...oldGame.infiniteOptions },
-    });
-    newGame.initializeEmptyBoard();
+    const newGame = restartGame(room.game);
     room.game = newGame;
     room.lastActivity = Date.now();
 

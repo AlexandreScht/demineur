@@ -83,6 +83,25 @@ function ended(game) {
   return game.hp <= 0 || (game.mode === 'classic' && game.isGenerated && game.checkWin());
 }
 
+// Plateau généré chez l'auteur du premier clic (journal local ou coop) : validé, marques posées reportées
+// (sauf `transient`, posées pendant la génération et absentes du plateau affiché).
+function applyGeneration(game, board, [x, y], transient = []) {
+  const generated = unpack(game, board, [x, y]);
+  const skipped = new Set(transient);
+  for (const c of game.grid.flat()) {
+    if ((c.flag || c.scanned) && !skipped.has(c.y * game.cols + c.x)) {
+      const dest = generated.grid[c.y][c.x];
+      if (!dest.isOpen) Object.assign(dest, { flag: c.flag, scanned: c.scanned });
+    }
+  }
+  Object.assign(game, {
+    grid: generated.grid,
+    minesCount: generated.minesCount,
+    start: [x, y],
+    isGenerated: true,
+  });
+}
+
 // gen/lvl include the triggering click so a batch can never split a transition.
 async function replay(game, action) {
   const { k, x, y, m, board, next } = action;
@@ -99,22 +118,7 @@ async function replay(game, action) {
   const type = k === 'f' ? 'flag_cell' : k === 's' ? 'scan_cell' : 'click_cell';
   const first = !game.isGenerated && type === 'click_cell' && (game.noGuess || game.grid[y][x].flag !== 1);
   if (first !== (k === 'gen') || !!board !== first) throw new Error('Génération invalide');
-  if (first) {
-    const generated = unpack(game, board, [x, y]);
-    const transient = new Set(action.transient);
-    for (const c of game.grid.flat()) {
-      if ((c.flag || c.scanned) && !transient.has(c.y * game.cols + c.x)) {
-        const dest = generated.grid[c.y][c.x];
-        if (!dest.isOpen) Object.assign(dest, { flag: c.flag, scanned: c.scanned });
-      }
-    }
-    Object.assign(game, {
-      grid: generated.grid,
-      minesCount: generated.minesCount,
-      start: [x, y],
-      isGenerated: true,
-    });
-  }
+  if (first) applyGeneration(game, board, [x, y], action.transient);
   const level = game.level;
   await applyMsAction(
     game,
@@ -130,4 +134,4 @@ async function replay(game, action) {
     throw new Error('Niveau invalide');
 }
 
-module.exports = { createGame, initPayload, replay, ended };
+module.exports = { createGame, initPayload, replay, ended, applyGeneration };

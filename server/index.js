@@ -141,13 +141,7 @@ async function insertMutualFriendship(aP, aT, bP, bT) {
         { ownerPseudo: aP, ownerTag: aT, friendPseudo: bP, friendTag: bT },
         { ownerPseudo: bP, ownerTag: bT, friendPseudo: aP, friendTag: aT },
     ];
-    for (const p of pairs) {
-        try {
-            await db.insert(friendships).values(p);
-        } catch (err) {
-            if (!err || err.code !== '23505') throw err;
-        }
-    }
+    await db.insert(friendships).values(pairs).onConflictDoNothing();
 }
 
 // Notify everyone who has (pseudo, tag) in their friend list of a status change.

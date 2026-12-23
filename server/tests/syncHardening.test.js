@@ -205,7 +205,7 @@ test('reprise : une socket déconnectée pendant la sonde ne devient pas membre'
   assert.ok(!rooms.get(roomId).members.has('fresh'));
 });
 
-test('push et transfert sérialisés : la présence SQL lente ne laisse pas passer le transfert', async () => {
+test('push puis transfert : sérialisés, sans attendre la présence SQL même lente', async () => {
   const host = setup();
   const { roomId } = await host.request('open');
   const room = rooms.get(roomId);
@@ -217,12 +217,11 @@ test('push et transfert sérialisés : la présence SQL lente ne laisse pas pass
   const pushing = host.request('push', { roomId, actions: [gen, restart] });
   room.transfer = { finish() {} };
   const handing = host.request('handoff', { roomId, lastSeq: 2, hash: stateHash(createGame(config)) });
-  await new Promise((r) => setTimeout(r, 10));
-  assert.equal(room.authority, 'client', 'le transfert attend la fin du push');
-  release();
+  // La base n'a toujours pas répondu : le transfert passe après le push, et aucun des deux ne l'attend.
   assert.deepEqual(await pushing, { ackSeq: 2 });
   assert.deepEqual(await handing, { authority: 'server' });
   assert.equal(room.gameNo, 2, 'le restart du journal change l’identité de la partie');
+  release();
 });
 
 test('snapshot au transfert : la disposition des mines fixée par le journal ne peut pas être remplacée', async () => {
