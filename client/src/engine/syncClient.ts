@@ -11,7 +11,9 @@ import { Prediction, type Frame } from './prediction.ts';
 import { stateHash } from './engine/stateHash.js';
 import { snapshot, loadSnapshot } from './engine/compactBoard.js';
 import { createGame } from './engine/msJournal.js';
-import type { Move, Snapshot } from './types';
+import { CoopClient, type CoopState, type PendingOp } from './coopClient.ts';
+import type { runTask } from './workerClient.ts';
+import type { Board, HexEngine, LocalEngine, Move, Snapshot, SyncData } from './types';
 
 type Reply = {
     roomId?: string;
@@ -25,26 +27,52 @@ type Reply = {
     retry?: boolean;
 };
 
-export class SyncClient {
-    room: LocalRoom;
+const RETRY_MS = 1000;
+const LIMIT_RETRY_MS = 10000;
+
+/** Ce que la synchronisation demande à une partie locale (Démineur ou Hexcells). */
+export interface SyncRoom {
+    game: LocalEngine | HexEngine;
+    generate: typeof runTask;
+    data: SyncData;
+    by?: string;
+    emit: (name: string, payload?: unknown) => void;
+    changed: (urgent: boolean) => void;
+    init(): void;
+    stop(): void;
+}
+
+export type Authority = { roomId: string; authority: string; seq: number; resumed?: boolean; base?: Snapshot };
+
+export class SyncClient<R extends SyncRoom = LocalRoom> {
+    room: R;
     store: LocalStore;
     socket: Socket;
     readonlyMode = false;
+    /** Compte pas encore enregistré au serveur : la partie reste sur l'appareil. */
+    held: () => boolean = () => false;
+    /** Coop local-first (serveur au même moteur) ; `predictor` sert face à un serveur d'avant. */
+    readonly coop: CoopClient;
     private predictor?: Prediction;
-    private transferring = false;
+    protected transferring = false;
     private queued: Move[] = [];
     private sending = false;
-    private stopped = false;
+    protected stopped = false;
+    private paused = false;
     private opened = false;
     private timer?: ReturnType<typeof setTimeout>;
     private generation = 0;
     private removed = false;
     private saveFailed = false;
+    private limited = false;
 
-    constructor(room: LocalRoom, store: LocalStore, socket: Socket) {
+    constructor(room: R, store: LocalStore, socket: Socket) {
         this.room = room;
         this.store = store;
         this.socket = socket;
+        this.coop = new CoopClient(socket, (name, payload) => this.room.emit(name, payload));
+        this.coop.generate = (type, payload, signal) => this.room.generate(type, payload, signal);
+        this.coop.changed = () => store.schedule(this.save);
         room.changed = (urgent) => {
             this.removed = false;
             store.schedule(this.save);
@@ -57,19 +85,47 @@ export class SyncClient {
         this.socket.on('sync:authority', this.authority);
         this.socket.on('sync:confirmed', this.confirm);
         this.socket.on('sync:probe', this.probe);
+        this.socket.on('coop:state', this.coopState);
+        this.coop.start();
         this.socket.on('connect', this.connect);
         this.socket.on('disconnect', this.disconnect);
         window.addEventListener('pagehide', this.save);
-        this.room.emit('room_created', this.room.data.roomId ?? '');
+        this.announce();
         this.room.init();
         this.store.schedule(this.save);
         if (this.socket.connected) this.connect();
     }
 
+    // Points propres à chaque jeu (redéfinis par HexSyncClient).
+    private get ms() {
+        return this.room as unknown as LocalRoom;
+    }
+    protected announce() {
+        this.room.emit('room_created', this.room.data.roomId ?? '');
+    }
+    protected hash(): number {
+        return stateHash(this.ms.game);
+    }
+    protected finished(): boolean {
+        return ended(this.ms.game) && !this.ms.game.pending;
+    }
+    protected busy(): boolean {
+        return !!this.ms.game.pending;
+    }
+    protected async rebuild() {
+        this.ms.game = await recover(this.ms.data);
+    }
+
     private save = () => {
         if (this.readonlyMode || this.removed) return;
         try {
-            this.store.save(this.room.data, this.room.game);
+            const { data } = this.room;
+            // En coop, la sauvegarde est le dernier état confirmé : c'est la base d'une salle à recréer.
+            const replica = data.coop ? this.coop.saveState() : null;
+            if (replica) {
+                Object.assign(data, { base: replica.base, log: [], ackSeq: replica.base.seq });
+                this.store.save(data, replica.game);
+            } else this.store.save(data, this.room.game);
             this.saveFailed = false;
         } catch {
             // Quota exceeded: report once, not on every 500 ms save.
@@ -81,6 +137,17 @@ export class SyncClient {
     // The server asks whether this tab still runs the game before handing it to a new socket.
     private probe = (msg: { gameId?: string } | null, ack?: (alive: boolean) => void) => {
         if (typeof ack === 'function') ack(!this.stopped && msg?.gameId === this.room.data.gameId);
+    };
+
+    private coopState = (state: CoopState) => {
+        if (this.readonlyMode || this.stopped || state.roomId !== this.room.data.roomId) return;
+        // Passage de la partie locale à la coop : l'écran la montre déjà.
+        if (!this.coop.active) this.coop.seed(this.ms.game);
+        this.predictor = undefined;
+        this.removed = false; // une partie solo finie avait effacé la sauvegarde
+        this.room.data.coop = true;
+        this.coop.receive(state);
+        this.persist();
     };
 
     private connect = () => {
@@ -104,9 +171,11 @@ export class SyncClient {
         this.socket.off('sync:authority', this.authority);
         this.socket.off('sync:confirmed', this.confirm);
         this.socket.off('sync:probe', this.probe);
+        this.socket.off('coop:state', this.coopState);
         this.socket.off('connect', this.connect);
         this.socket.off('disconnect', this.disconnect);
         window.removeEventListener('pagehide', this.save);
+        this.coop.stop();
         this.room.stop();
         this.store.cancel();
         if (clear && !this.readonlyMode) this.store.clear(this.room.data);
@@ -130,18 +199,26 @@ export class SyncClient {
             return;
         }
         if (this.room.data.coop) {
+            if (this.coop.active) return this.coop.play(move);
             if (!this.predictor || !this.socket.connected) return;
             const action = this.predictor.enqueue(move);
             this.socket.emit(action.type, { ...action, roomId: this.room.data.roomId });
             return;
         }
-        return this.room.play(move);
+        return this.ms.play(move);
+    }
+
+    speculate(x: number, y: number) {
+        if (this.coop.active) this.coop.speculate(x, y);
+        else this.ms.speculate(x, y);
     }
 
     restart() {
         if (this.readonlyMode || this.transferring) return;
-        if (this.room.data.coop) this.socket.emit('restart_game', { roomId: this.room.data.roomId });
-        else this.room.restart();
+        if (!this.room.data.coop) this.ms.restart();
+        else if (this.coop.active) this.coop.restart();
+        else if (this.socket.connected) this.socket.emit('restart_game', { roomId: this.room.data.roomId });
+        else this.room.emit('error', 'Hors ligne'); // jamais en tampon : voir utils/online.ts
     }
 
     private handoff = ({ roomId }: { roomId: string }) => {
@@ -150,7 +227,7 @@ export class SyncClient {
         this.schedule(0);
     };
 
-    private release() {
+    protected release() {
         this.transferring = false;
         const moves = this.queued.splice(0);
         for (const move of moves) void this.play(move);
@@ -160,15 +237,12 @@ export class SyncClient {
         if (frame.roomId === this.room.data.roomId) this.predictor?.confirm(frame);
     };
 
-    private authority = (msg: {
-        roomId: string;
-        authority: string;
-        seq: number;
-        resumed?: boolean;
-        base?: Snapshot;
-    }) => {
-        const { data } = this.room;
-        if (msg.roomId !== data.roomId) return;
+    private authority = (msg: Authority) => {
+        if (msg.roomId === this.room.data.roomId) this.applyAuthority(msg);
+    };
+
+    protected applyAuthority(msg: Authority) {
+        const { data } = this.ms;
         // The returned base is loaded before anything changes: an unloadable one leaves the client as it was.
         let game;
         try {
@@ -178,31 +252,54 @@ export class SyncClient {
             return;
         }
         data.coop = msg.authority === 'server';
+        let pending: PendingOp[] = [];
         if (data.coop) {
-            this.predictor = new Prediction(this.room, msg.resumed);
+            this.predictor = this.coop.active ? undefined : new Prediction(this.ms, msg.resumed);
         } else if (game) {
             this.predictor = undefined;
+            pending = this.coop.release();
             data.base = msg.base;
             data.log = [];
             data.ackSeq = msg.seq;
-            this.room.game = game;
-            this.room.warmNext();
+            this.ms.game = game;
+            this.ms.warmNext();
         }
-        this.store.schedule(this.save);
+        this.persist();
+        this.replayLocally(pending);
         this.release();
-    };
+    }
+
+    /** Retour en solo : les coups de la coop jamais confirmés sont rejoués sur la partie locale. */
+    private replayLocally(pending: PendingOp[]) {
+        for (const { k, x, y, mark, board } of pending) {
+            if (k === 'g') this.ms.adopt(x!, y!, board as Board);
+            else void this.ms.play({ type: k === 'f' ? 'flag_cell' : k === 's' ? 'scan_cell' : 'click_cell', x: x!, y: y!, mark });
+        }
+    }
+
+    protected persist() {
+        this.store.schedule(this.save);
+    }
 
     private async transfer() {
-        const { game, data } = this.room;
-        const info = { lastSeq: lastSeq(data), hash: stateHash(game) };
+        const { data } = this.room;
+        const info = { lastSeq: lastSeq(data), hash: this.hash() };
         let reply = await this.request('handoff', info);
-        if (reply.snapshot) reply = await this.request('snapshot', { ...info, ...snapshot(game, info.lastSeq) });
+        // Instantané demandé : Démineur seulement.
+        if (reply.snapshot) reply = await this.request('snapshot', { ...info, ...snapshot(this.ms.game, info.lastSeq) });
         if (reply.need) data.ackSeq = reply.need - 1;
         this.release();
     }
 
+    /** Le compte vient d'être enregistré (sous `account`, parfois renommé) : la partie peut partir au serveur. */
+    accountReady(account: string) {
+        this.store.retarget(account);
+        this.persist();
+        this.schedule(0);
+    }
+
     private schedule(ms: number) {
-        if (this.stopped || this.readonlyMode || !this.socket.connected || this.sending) return;
+        if (this.stopped || this.readonlyMode || this.paused || !this.socket.connected || this.sending) return;
         if (this.timer && ms) return;
         clearTimeout(this.timer);
         this.timer = setTimeout(() => {
@@ -217,17 +314,22 @@ export class SyncClient {
     }
 
     async flush() {
-        if (this.sending || this.readonlyMode || this.stopped || !this.socket.connected) return;
+        if (this.sending || this.readonlyMode || this.paused || this.stopped || !this.socket.connected) return;
+        if (this.held()) return;
         const generation = this.generation;
         this.sending = true;
         const data = this.room.data;
-        let retry = false;
+        let retry = 0;
         try {
             while (this.socket.connected && !this.stopped) {
+                // Réouverture en pleine coop : la demande part avec le dernier état confirmé.
+                if (!this.opened && data.coop && this.coop.active) this.save();
                 const { kind, config, base, log, ackSeq } = data;
                 let reply: Reply;
                 if (!this.opened) {
-                    reply = await this.request(data.roomId ? 'restore' : 'open', { kind, config, base });
+                    reply = await this.request(data.roomId ? 'restore' : 'open', {
+                        kind, config, base, engine: data.engine, coop: data.coop,
+                    });
                 } else if (data.coop) {
                     break;
                 } else if (ackSeq < lastSeq(data)) {
@@ -239,11 +341,11 @@ export class SyncClient {
                         base: base && base.seq > ackSeq ? base : undefined,
                     });
                 } else {
-                    if (this.transferring && !this.room.game.pending) {
+                    if (this.transferring && !this.busy()) {
                         await this.transfer();
                         continue;
                     }
-                    if (ended(this.room.game) && !this.room.game.pending) {
+                    if (this.finished()) {
                         this.store.clear(data);
                         this.removed = true;
                     }
@@ -251,16 +353,32 @@ export class SyncClient {
                 }
                 if (generation !== this.generation) return;
                 if (reply.retry) {
-                    retry = true;
+                    retry = RETRY_MS;
+                    break;
+                }
+                if (reply.conflict === 'version') {
+                    // Règles Hexcells différentes de celles du serveur : la partie continue en local seulement.
+                    this.paused = true;
+                    this.room.emit('error', 'Synchronisation suspendue : rechargez la page pour la mettre à jour');
+                    break;
+                }
+                // Serveur pas encore à jour : il refuse d'ouvrir une partie Hexcells neuve.
+                if (reply.conflict === 'writer' && kind === 'hex' && !data.roomId) {
+                    retry = LIMIT_RETRY_MS;
+                    break;
+                }
+                if (reply.conflict === 'limit') {
+                    // Trop de parties ouvertes pour ce compte : passager, la partie locale continue et réessaie.
+                    if (!this.limited) this.room.emit('error', 'Synchronisation en attente : trop de parties ouvertes');
+                    this.limited = true;
+                    retry = LIMIT_RETRY_MS;
                     break;
                 }
                 if (reply.conflict || (reply.ackSeq ?? 0) > lastSeq(data)) {
                     this.readonlyMode = true;
                     this.store.cancel();
-                    this.room.emit(
-                        'error',
-                        reply.conflict === 'invalid' ? 'Journal invalide' : 'Partie ouverte ailleurs',
-                    );
+                    if (reply.conflict === 'invalid') this.room.emit('error', 'Journal invalide');
+                    else this.room.emit('sync:elsewhere'); // la page propose « Reprendre ici »
                     break;
                 }
                 if (reply.restore) {
@@ -269,16 +387,22 @@ export class SyncClient {
                 }
                 if (reply.roomId) {
                     this.opened = true;
+                    this.limited = false;
+                    let recreated = false;
                     if (reply.authority === 'client' && data.coop) {
-                        // Room recreated (server restart) during coop: it holds only the journal,
-                        // so the predicted board is replaced by the same replay.
-                        this.room.game = await recover(data);
+                        // Room recreated (server restart) during coop: it holds only what was sent (last
+                        // confirmed state, or the journal), so the predicted board is replaced by the same replay.
+                        await this.rebuild();
                         if (generation !== this.generation) return;
                         this.predictor = undefined;
                         data.coop = false;
+                        const pending = this.coop.release();
                         this.room.init();
+                        this.replayLocally(pending);
+                        recreated = true;
                     }
-                    if (reply.roomId !== data.roomId) this.room.emit('sync:room', reply.roomId);
+                    // Salle recréée : elle garde en général son code, la page est tout de même prévenue.
+                    if (recreated || reply.roomId !== data.roomId) this.room.emit('sync:room', reply.roomId);
                     data.roomId = reply.roomId;
                 }
                 data.ackSeq = reply.need ? reply.need - 1 : reply.ackSeq!;
@@ -288,11 +412,12 @@ export class SyncClient {
             if (generation === this.generation) {
                 this.release();
                 this.sending = false;
-                this.schedule(1000);
+                this.schedule(RETRY_MS);
             }
         } finally {
             if (generation === this.generation) this.sending = false;
         }
-        if (retry) this.schedule(1000);
+        // Le minuteur d'un nouvel essai reste en place : les coups suivants ne le raccourcissent pas.
+        if (retry) this.schedule(retry);
     }
 }

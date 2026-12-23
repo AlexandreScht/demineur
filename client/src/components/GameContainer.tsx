@@ -1,6 +1,6 @@
 "use client";
 import { motion } from 'framer-motion';
-import { ReactNode } from 'react';
+import { ReactNode, useLayoutEffect } from 'react';
 import { ThemeKey } from '@/utils/types';
 
 interface GameContainerProps {
@@ -11,6 +11,9 @@ interface GameContainerProps {
 }
 
 const GameContainer = ({ isExploding, children, difficulty, theme = 'cyan' }: GameContainerProps) => {
+  // La partie démarre en haut de page : le défilement de l'écran de réglage ne doit pas cacher le HUD.
+  useLayoutEffect(() => { window.scrollTo(0, 0); }, []);
+
   return (
     <motion.div
       data-theme={theme}

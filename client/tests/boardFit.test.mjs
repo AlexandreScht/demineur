@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   MAX_CELL, MOBILE_CELL, MOBILE_GAP, MOBILE_PAD, PC_GAP, PC_MIN_CELL, PC_PAD, SCROLLBAR_ROOM,
-  boardMaxWidth, gridHeight, mineBoardStyle, mobileBoardMaxWidth,
+  boardMaxWidth, gridHeight, mineBoardStyle, mobileBoardMaxWidth, MAX_CELL_LARGE, MOBILE_BOARD_QUERY,
 } from '../src/utils/boardFit.ts';
 
 // Plateau Démineur : sur PC les cases s'adaptent à la zone libre entre PC_MIN_CELL (28 px) et MAX_CELL (40 px) ; si la
@@ -150,7 +150,7 @@ test('minimap : elle flotte au-dessus du plateau (taille inchangée), la page d�
   const block = css.match(/\.mine-slot > \.mine-board \{([^}]*)\}/)?.[1] ?? '';
   assert.ok(!/--band|--wmax|--fit-b|--fit-w|overview/.test(block), 'le plateau ne dépend plus de la minimap');
   assert.ok(block.includes('--fit: var(--fit-a);') && block.includes('max-height: 100%;'), 'taille de case et hauteur indépendantes de la minimap');
-  const pcShell = css.match(/\.game-shell:has\(\.mine-slot\), \.game-shell:has\(\.mine-slot\):has\(\.overview\) \{([^}]*)\}/)?.[1] ?? '';
+  const pcShell = css.match(/\.game-shell:has\(\.float-slot\), \.game-shell:has\(\.float-slot\):has\(\.overview\) \{([^}]*)\}/)?.[1] ?? '';
   const bottom = 1 + Number(pcShell.match(/--overview-bottom: calc\(max\(1rem, var\(--safe-bottom\)\) \+ ([\d.]+)rem\)/)?.[1]); // rem
   const padding = Number(pcShell.match(/--shell-pad: calc\(([\d.]+)rem \+ var\(--safe-bottom\)\)/)?.[1]); // rem
   assert.ok(Number.isFinite(bottom) && Number.isFinite(padding), 'bas de scène et minimap de PC');
@@ -158,16 +158,16 @@ test('minimap : elle flotte au-dessus du plateau (taille inchangée), la page d�
   assert.ok(bottom * 16 >= 16 + 48, 'minimap au-dessus du bouton réglages');
   const margin = 'margin-bottom: max(0px, calc(var(--overview-bottom) + var(--overview-h) + .25rem - var(--shell-pad)));';
   assert.equal(css.split(margin).length - 1, 2, 'marge de page sous la scène : PC et mobile');
-  assert.ok(css.includes('.game-shell:has(.mine-slot):has(.overview) {\n    margin-bottom'), 'PC : marge seulement si minimap affichée');
+  assert.ok(css.includes('.game-shell:has(.float-slot):has(.overview) {\n    margin-bottom'), 'PC : marge seulement si minimap affichée');
   assert.ok(!css.includes('var(--overview-h, 0px) - var(--shell-pad)'), '--overview-h sans repli : minimap fermée => 0 px');
-  assert.ok(/max-width: 767px\) and \(min-height: 501px\) \{\s*\.game-shell:has\(\.mine-slot\):has\(\.overview\) \{\s*--shell-pad: calc\(6rem/.test(css), 'mobile : même principe');
+  assert.ok(/max-width: 767px\) and \(min-height: 501px\) \{\s*\.game-shell:has\(\.float-slot\):has\(\.overview\) \{\s*--shell-pad: calc\(6rem/.test(css), 'mobile : même principe');
   // Au bas de la page, le bas du plateau (bande + marge) dépasse le haut de la minimap (bas + hauteur) d'au moins .25 rem.
   const reserve = src('../src/utils/overviewReserve.ts');
   assert.ok(reserve.includes("'--overview-h'") && !reserve.includes('--overview-w'), 'hauteur de la minimap publiée');
   // Chiffré (px, safe-bottom = 0) : bas de la minimap, bande basse du plateau et marge de page, PC et mobile.
   const mobileRoot = css.match(/@media \(max-width: 767px\) \{\s*:root \{([^}]*)\}/)?.[1] ?? '';
   const pcMedia = css.match(/@media \(min-width: 768px\) and \(min-height: 501px\) \{([\s\S]*?)\n\}/)?.[1] ?? '';
-  const mobileShell = css.match(/max-width: 767px\) and \(min-height: 501px\) \{\s*\.game-shell:has\(\.mine-slot\):has\(\.overview\) \{([^}]*)\}/)?.[1] ?? '';
+  const mobileShell = css.match(/max-width: 767px\) and \(min-height: 501px\) \{\s*\.game-shell:has\(\.float-slot\):has\(\.overview\) \{([^}]*)\}/)?.[1] ?? '';
   const re = /--overview-bottom: calc\(max\(1rem, var\(--safe-bottom\)\) \+ ([\d.]+)rem\)/;
   const cases = [
     ['PC', 16 * (1 + Number(pcMedia.match(re)?.[1])), 16 * Number(pcMedia.match(/--shell-pad: calc\(([\d.]+)rem/)?.[1]), 68, 72, 0],
@@ -183,7 +183,7 @@ test('minimap : elle flotte au-dessus du plateau (taille inchangée), la page d�
     }
   }
   assert.ok(/html::-webkit-scrollbar, body::-webkit-scrollbar \{ display: none; \}\s*html, body \{[^}]*scrollbar-width: none;/.test(css), 'html sans scrollbar (sinon 100cqw perd 15 px)');
-  assert.ok(/min-height: 501px\) \{[^@]*\.game-shell:has\(\.mine-slot\):has\(\.overview\) \.sticky \{ position: static; \}/.test(css), 'HUD collants neutralisés si minimap ouverte');
+  assert.ok(/min-height: 501px\) \{[^@]*\.game-shell:has\(\.float-slot\):has\(\.overview\) \.sticky \{ position: static; \}/.test(css), 'HUD collants neutralisés si minimap ouverte');
 });
 
 test('couleurs des cases du Démineur : celles d’avant Astra', () => {
@@ -191,4 +191,28 @@ test('couleurs des cases du Démineur : celles d’avant Astra', () => {
   assert.ok(grid.includes('"bg-slate-800/70 border-slate-600/60 '), 'case ouverte');
   assert.ok(grid.includes('text-xs md:text-sm font-bold ${colors[cell.neighborCount ?? 0]}'), 'chiffres');
   assert.ok(!grid.includes('bg-(--tile)'), 'les variables --tile d’Astra ne servent plus au Démineur');
+});
+
+test('grand écran : cases jusqu’à 48 px à partir de 1600 × 900', () => {
+  assert.equal(MAX_CELL_LARGE, 48);
+  assert.equal(boardMaxWidth(10, MAX_CELL_LARGE), 10 * 48 + 9 * 4 + 24 + 2);
+  assert.equal(mineBoardStyle(16, 16)['--board-w-xl'], `${boardMaxWidth(16, MAX_CELL_LARGE)}px`);
+  assert.match(css, /@media \(min-width: 1600px\) and \(min-height: 900px\) \{\s*\.mine-board \{ --board-w: var\(--board-w-xl\) !important; \}/);
+});
+
+test('cases fixes : mobile et paysage tactile, même requête en JS et en CSS', () => {
+  assert.equal(MOBILE_BOARD_QUERY, '(max-width: 767px), (pointer: coarse) and (max-height: 500px)');
+  assert.ok(css.includes(`@media ${MOBILE_BOARD_QUERY} {`), 'centrage de la grille');
+  assert.match(css, /\.mine-board \.game-board \{ width: max-content; margin-inline: auto; \}/);
+  assert.match(css, /@media \(min-width: 768px\) and \(pointer: coarse\) and \(max-height: 500px\) \{\s*\.mine-board \{ width: min\(var\(--board-w-m\), 100%\); padding: 6px; \}/);
+  assert.ok(grid.includes('window.matchMedia(MOBILE_BOARD_QUERY)'), 'Grid suit la même requête');
+});
+
+test('les deux plateaux (Démineur, Hexcells) laissent la minimap flotter, absente quand tout est visible', () => {
+  for (const file of ['../src/app/page.tsx', '../src/components/HexGame.tsx', '../src/components/versus/VersusGame.tsx']) {
+    assert.ok(src(file).includes('float-slot'), file);
+  }
+  for (const file of ['../src/components/MiniMap.tsx', '../src/components/HexMiniMap.tsx']) {
+    assert.ok(src(file).includes('viewport.bw <= viewport.vw + 1 && viewport.bh <= viewport.vh + 1'), file);
+  }
 });

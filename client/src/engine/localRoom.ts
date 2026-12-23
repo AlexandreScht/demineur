@@ -1,10 +1,11 @@
-import { applyMsAction, extractGameConfig } from './engine/msRoom.js';
+import { applyMsAction, extractGameConfig, clickCell } from './engine/msRoom.js';
 import { compactBoard } from './engine/compactBoard.js';
-import { createGame, initPayload, ended } from './engine/msJournal.js';
+import { createGame, initPayload, ended, applyGeneration } from './engine/msJournal.js';
 import { toCellView } from './views.js';
 import { append } from './localStore.ts';
-import { runTask } from './workerClient.ts';
+import { generateTask } from './workerClient.ts';
 import type {
+    Board,
     GenerationOptions,
     Action,
     GameEvent,
@@ -19,7 +20,7 @@ export class LocalRoom {
     game: LocalEngine;
     data: LocalGame;
     by?: string;
-    generate = runTask;
+    generate = generateTask;
     emit: (name: string, payload?: unknown) => void;
     changed: (urgent: boolean) => void = () => {};
     private speculative?: { x: number; y: number; result: Promise<Result>; controller: AbortController };
@@ -86,6 +87,18 @@ export class LocalRoom {
         this.game = createGame(this.data.config) as unknown as LocalEngine;
         append(this.data, this.game, { k: 'r' });
         this.init();
+        this.changed(true);
+    }
+
+    /** Premier clic généré en coop mais jamais confirmé : même plateau, journalisé comme un premier clic local. */
+    adopt(x: number, y: number, board: Board) {
+        if (this.game.isGenerated) return void this.play({ type: 'click_cell', x, y });
+        applyGeneration(this.game, board, [x, y]);
+        clickCell(this.game, x, y);
+        append(this.data, this.game, { k: 'gen', x, y, board });
+        this.emit('update_mines', { mines: this.game.minesCount });
+        this.emit('update_grid', this.game.grid.flat().map((c) => toCellView(c)));
+        this.warmNext();
         this.changed(true);
     }
 

@@ -57,11 +57,11 @@ const STEPS: { label: string; subtitle: string }[] = [
 ];
 
 const DIFFICULTIES: { key: string; label: string }[] = [
-    { key: 'easy', label: 'Easy' },
-    { key: 'medium', label: 'Medium' },
-    { key: 'hard', label: 'Hard' },
+    { key: 'easy', label: 'Facile' },
+    { key: 'medium', label: 'Moyen' },
+    { key: 'hard', label: 'Difficile' },
     { key: 'hardcore', label: 'Extrême' },
-    { key: 'custom', label: 'Custom' },
+    { key: 'custom', label: 'Perso' },
 ];
 
 const HEX_PRESET_LIST: { key: HexPreset; label: string }[] = [
@@ -302,7 +302,7 @@ export default function VersusWizard({ onCancel, onCreateRoom }: VersusWizardPro
                     className="glass-soft p-4 md:p-5 rounded-2xl w-full"
                 >
                     <RangeSlider
-                        label="Durée du sursis (Sudden Death)"
+                        label="Durée du sursis (mort subite)"
                         min={30}
                         max={180}
                         step={15}
@@ -372,11 +372,11 @@ export default function VersusWizard({ onCancel, onCreateRoom }: VersusWizardPro
                 >
                     <div className="flex items-center gap-2 mb-1 text-coral-accent">
                         <Settings className="w-4 h-4" />
-                        <span className="font-bold text-sm uppercase tracking-wider">Custom Configuration</span>
+                        <span className="font-bold text-sm uppercase tracking-wider">Configuration personnalisée</span>
                     </div>
 
                     <RangeSlider
-                        label="Grid Size"
+                        label="Taille de la grille"
                         min={0}
                         max={18}
                         value={ms.gridStep}
@@ -385,7 +385,7 @@ export default function VersusWizard({ onCancel, onCreateRoom }: VersusWizardPro
                     />
 
                     <RangeSlider
-                        label="Bomb Density (1 Mine / X Cells)"
+                        label="Densité (1 mine pour X cases)"
                         min={3.0}
                         max={6.0}
                         step={0.2}
@@ -398,7 +398,7 @@ export default function VersusWizard({ onCancel, onCreateRoom }: VersusWizardPro
                     </div>
 
                     <RangeSlider
-                        label="Scanners Available"
+                        label="Scanners disponibles"
                         min={0}
                         max={10}
                         value={ms.scanners}
@@ -406,11 +406,11 @@ export default function VersusWizard({ onCancel, onCreateRoom }: VersusWizardPro
                         formatValue={(v) => v.toString()}
                     />
 
-                    {toggleRow('Allow Double Numbers On Same Case', ms.allowLying, () => patchMs({ allowLying: !ms.allowLying }))}
+                    {toggleRow('Doubles chiffres sur une même case', ms.allowLying, () => patchMs({ allowLying: !ms.allowLying }))}
 
                     {ms.allowLying && (
                         <RangeSlider
-                            label="Double Number Chance (%)"
+                            label="Chance de double chiffre (%)"
                             min={10}
                             max={25}
                             step={1}
@@ -423,7 +423,7 @@ export default function VersusWizard({ onCancel, onCreateRoom }: VersusWizardPro
             )}
 
             <RangeSlider
-                label="Health Points (HP)"
+                label="Points de vie (PV)"
                 min={1}
                 max={10}
                 value={ms.hp}

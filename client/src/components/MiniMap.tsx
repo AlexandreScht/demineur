@@ -41,7 +41,9 @@ export default function MiniMap({ grid, scrollRef, cellPitchPx, maxSize = 110, s
         return { mapW: Math.round(w), mapH: Math.round(h) };
     }, [rows, cols, maxSize]);
 
-    useOverviewReserve(mapH ? mapH + 10 : 0);
+    // Rien à montrer tant que tout le plateau est visible : ni carte, ni place réservée.
+    const hidden = !viewport || (viewport.bw <= viewport.vw + 1 && viewport.bh <= viewport.vh + 1);
+    useOverviewReserve(mapH && !hidden ? mapH + 10 : 0);
 
     // Track scroll position.
     useEffect(() => {
@@ -60,6 +62,9 @@ export default function MiniMap({ grid, scrollRef, cellPitchPx, maxSize = 110, s
         el.addEventListener('scroll', update, { passive: true });
         const ro = new ResizeObserver(update);
         ro.observe(el);
+        // La grille peut changer de taille sans que son cadre (déjà au maximum) ne bouge.
+        const content = el.querySelector('.game-board, svg');
+        if (content) ro.observe(content);
         window.addEventListener('resize', update);
         return () => {
             el.removeEventListener('scroll', update);
@@ -114,7 +119,7 @@ export default function MiniMap({ grid, scrollRef, cellPitchPx, maxSize = 110, s
                 }
             }
         }
-    }, [grid, rows, cols, mapW, mapH, startCell]);
+    }, [grid, rows, cols, mapW, mapH, startCell, hidden]);
 
     // Tap or drag on the minimap to scroll the board to that location.
     const scrollFromPoint = useCallback((clientX: number, clientY: number) => {
@@ -150,8 +155,7 @@ export default function MiniMap({ grid, scrollRef, cellPitchPx, maxSize = 110, s
         }
     };
 
-    // Hide minimap only if the grid is empty.
-    if (!rows || !cols) return null;
+    if (!rows || !cols || hidden) return null;
 
     // Visible viewport rectangle, mapped from board px → minimap px (clamped inside the map).
     const showViewport = viewport !== null && viewport.bw > 0 && viewport.bh > 0;

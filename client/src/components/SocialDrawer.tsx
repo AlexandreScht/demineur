@@ -5,6 +5,8 @@ import { socket } from '@/utils/socket';
 import { Friend, ThemeKey } from '@/utils/types';
 import { Users, UserPlus, X, Send, Circle, Trash2, Copy, Check, MailPlus } from 'lucide-react';
 import { isInfiniteMode, themeFor } from '@/utils/theme';
+import { difficultyLabel, errorLabel } from '@/utils/labels';
+import { copyText } from '@/utils/clipboard';
 import { toast } from 'sonner';
 
 interface Props {
@@ -15,6 +17,8 @@ interface Props {
     activePseudo?: string | null;
     activeTag?: string | null;
     currentRoomId?: string | null;
+    /** Compte pas encore enregistré au serveur : rien à demander ni à montrer. */
+    offline?: boolean;
 }
 
 const THEME_STYLES: Record<ThemeKey, { text: string; badge: string; dot: string; button: string; glow: string }> = {
@@ -29,9 +33,9 @@ function gameLabel(f: Friend): string {
     const infinite = isInfiniteMode(f.gameMode);
     if (f.roomKind === 'versus') return 'Versus';
     if (f.gameType === 'hexcells') {
-        return `Hexcells · ${infinite ? 'Infini' : 'Classique'}${infinite && f.gameLevel ? ` · Lv ${f.gameLevel}` : ''}`;
+        return `Hexcells · ${infinite ? 'Infini' : 'Classique'}${infinite && f.gameLevel ? ` · Niv. ${f.gameLevel}` : ''}`;
     }
-    return `Démineur${infinite ? ' · Infini' : f.gameDifficulty ? ` · ${f.gameDifficulty}` : ''}${infinite && f.gameLevel ? ` · Lv ${f.gameLevel}` : ''}`;
+    return `Démineur${infinite ? ' · Infini' : f.gameDifficulty ? ` · ${difficultyLabel(f.gameDifficulty)}` : ''}${infinite && f.gameLevel ? ` · Niv. ${f.gameLevel}` : ''}`;
 }
 
 const friendKey = (p: string, t: string) => `${p}#${t}`;
@@ -43,6 +47,7 @@ export default function SocialDrawer({
     activePseudo,
     activeTag,
     currentRoomId,
+    offline = false,
 }: Props) {
     const [friends, setFriends] = useState<Friend[]>([]);
     const [hasFetched, setHasFetched] = useState(false);
@@ -52,7 +57,7 @@ export default function SocialDrawer({
     const [copied, setCopied] = useState(false);
 
     // Panel is always open; drawer polls only while open
-    const shouldPoll = variant === 'panel' || isOpen;
+    const shouldPoll = !offline && (variant === 'panel' || isOpen);
 
     useEffect(() => {
         if (!shouldPoll) return;
@@ -75,7 +80,7 @@ export default function SocialDrawer({
             socket.emit('fetch_friends');
         }
         function onFriendError({ reason }: { reason: string }) {
-            toast.error(reason || 'Friend error');
+            toast.error(errorLabel(reason, 'Erreur'));
         }
         function onFriendRequestSent({ friendPseudo, friendTag }: { friendPseudo: string; friendTag: string }) {
             toast.success(`Demande d'ami envoyée à ${friendPseudo}#${friendTag}`);
@@ -97,7 +102,7 @@ export default function SocialDrawer({
             }, 60_000);
         }
         function onJoinRequestError({ reason }: { reason: string }) {
-            toast.error(reason || 'Impossible d\'envoyer la demande');
+            toast.error(errorLabel(reason, 'Impossible d\'envoyer la demande'));
         }
         function onJoinRequestDeclined({ fromPseudo, fromTag }: { fromPseudo: string; fromTag: string }) {
             const k = friendKey(fromPseudo, fromTag);
@@ -120,7 +125,7 @@ export default function SocialDrawer({
             toast(`${p}#${t} a refusé votre invitation`);
         }
         function onRoomInviteError({ reason }: { reason?: string }) {
-            toast.error(reason || 'Impossible d\'envoyer l\'invitation');
+            toast.error(errorLabel(reason, 'Impossible d\'envoyer l\'invitation'));
         }
         function onFriendStatusUpdate(updated: Friend) {
             setFriends(prev => {
@@ -184,9 +189,9 @@ export default function SocialDrawer({
         socket.emit('remove_friend', { friendPseudo: f.pseudo, friendTag: f.tag });
     };
 
-    const handleCopyMyId = () => {
+    const handleCopyMyId = async () => {
         if (!activePseudo || !activeTag) return;
-        navigator.clipboard.writeText(`${activePseudo}#${activeTag}`);
+        if (!await copyText(`${activePseudo}#${activeTag}`)) return;
         setCopied(true);
         toast.success('Pseudo copié dans le presse-papiers');
         setTimeout(() => setCopied(false), 2000);
@@ -215,6 +220,9 @@ export default function SocialDrawer({
                 )}
             </div>
 
+            {offline ? (
+                <p className="p-4 mt-8 text-center text-slate-400 text-sm">Hors ligne</p>
+            ) : (<>
             {/* Active account: copy your own ID to share */}
             {activePseudo && activeTag && (
                 <div className="p-4 border-b border-white/10 shrink-0">
@@ -262,7 +270,7 @@ export default function SocialDrawer({
                         }`}
                     >
                         <UserPlus className="w-4 h-4" />
-                        ASK
+                        AJOUTER
                     </button>
                 </div>
                 <p className="text-[10px] text-slate-500 mt-2">Ils recevront une demande à accepter.</p>
@@ -318,7 +326,7 @@ export default function SocialDrawer({
                                             {f.notFound ? (
                                                 <span className="text-slate-500">Compte introuvable</span>
                                             ) : f.inGame ? (
-                                                <span className={`${st.text} capitalize`}>
+                                                <span className={st.text}>
                                                     {gameLabel(f)}
                                                 </span>
                                             ) : f.online ? (
@@ -330,7 +338,7 @@ export default function SocialDrawer({
                                     </div>
 
                                     {sameRoom && (
-                                        <span className="shrink-0 px-1.5 py-0.5 rounded-md text-[9px] font-bold tracking-wider border border-white/10 text-slate-400 bg-white/5">
+                                        <span className="shrink-0 px-1.5 py-0.5 rounded-md text-[11px] font-bold tracking-wider border border-white/10 text-slate-400 bg-white/5">
                                             DANS LA SALLE
                                         </span>
                                     )}
@@ -377,6 +385,7 @@ export default function SocialDrawer({
                     </div>
                 )}
             </div>
+            </>)}
         </>
     );
 

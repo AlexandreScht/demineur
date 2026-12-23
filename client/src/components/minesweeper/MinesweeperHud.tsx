@@ -48,7 +48,7 @@ export default function MinesweeperHud({
              <button
                 onClick={onLeaveRoom}
                 className="flex items-center gap-2 px-2.5 sm:px-4 text-slate-400 hover:text-slate-100 hover:bg-slate-800 border-r border-slate-700/50 transition-colors"
-                title="Back to menu"
+                title="Retour au menu"
              >
                 <ArrowLeft className="w-4 h-4" />
                 <span className="hidden sm:inline text-[11px] font-bold tracking-widest uppercase">Menu</span>
@@ -59,7 +59,7 @@ export default function MinesweeperHud({
                  <div className="relative flex items-center gap-2 px-2.5 sm:px-4 border-r border-slate-700/50">
                      <Trophy className={`w-4 h-4 ${violet ? 'text-violet-accent' : 'text-amber-400'}`} />
                      <span className="text-white font-mono font-bold text-sm tabular-nums">{score + 1}</span>
-                     <span className="text-slate-500 text-[10px] font-semibold uppercase hidden sm:block">Lv</span>
+                     <span className="text-slate-500 text-[11px] font-semibold uppercase hidden sm:block">Niv</span>
                      <div className={`absolute bottom-0 left-2 right-2 h-[2px] rounded-full ${violet ? 'bg-violet-400' : 'bg-amber-400'}`} />
                  </div>
              )}
@@ -84,7 +84,7 @@ export default function MinesweeperHud({
              <button
                  onClick={() => scansAvailable > 0 && onToggleScan()}
                  disabled={scansAvailable <= 0}
-                 title="Scanner Tool"
+                 title="Scanner une case"
                  aria-pressed={isScanning}
                  className={`relative flex hover:cursor-pointer items-center gap-2 px-2.5 sm:px-4 border-r border-slate-700/50 transition-colors ${
                      isScanning
@@ -104,14 +104,15 @@ export default function MinesweeperHud({
              {/* Room ID — visible on every viewport so phones can copy/share */}
              <button
                  onClick={onCopyRoomId}
-                 className="flex hover:cursor-pointer items-center gap-1.5 sm:gap-2 px-2.5 sm:px-4 text-slate-400 hover:text-white hover:bg-slate-800 transition-colors min-w-0"
-                 title="Copy Room ID"
+                 className="flex hover:cursor-pointer items-center justify-center gap-1.5 sm:gap-2 px-2.5 sm:px-4 text-slate-400 hover:text-white hover:bg-slate-800 transition-colors shrink-0"
+                 title="Copier le code de la salle"
              >
+                 {/* Écrans étroits : pas d'icône (le code reste entier) ; la coche remplace le code après copie. */}
                  {copied
                      ? <Check className="w-4 h-4 text-emerald-400 shrink-0" />
-                     : <Copy className="w-4 h-4 shrink-0" />
+                     : <Copy className="w-4 h-4 shrink-0 max-[399px]:hidden" />
                  }
-                 <span className="font-mono font-bold text-xs sm:text-sm tracking-wider sm:tracking-widest truncate">{roomId}</span>
+                 <span className={`font-mono font-bold text-xs sm:text-sm tracking-wider sm:tracking-widest ${copied ? 'max-[399px]:hidden' : ''}`}>{roomId}</span>
              </button>
           </div>
 
@@ -130,7 +131,7 @@ export default function MinesweeperHud({
                   </div>
               ))}
               {hp > 3 && (
-                  <span className="text-rose-300 font-bold text-[10px] md:text-[11px] font-mono ml-0.5 px-1 md:px-1.5 py-0.5 rounded bg-rose-500/15">
+                  <span className="text-rose-300 font-bold text-[11px] font-mono ml-0.5 px-1 md:px-1.5 py-0.5 rounded bg-rose-500/15">
                       +{hp - 3}
                   </span>
               )}

@@ -1,6 +1,5 @@
 "use client";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useState, useRef } from 'react';
-import { motion } from 'framer-motion';
 import { CellData, GridData } from '@/utils/types';
 import { socket } from '@/utils/socket';
 import { roomPresence } from '@/utils/roomPresence';
@@ -15,7 +14,7 @@ import { useCellGestures } from '@/utils/useCellGestures';
 import CellMarkMenu from '@/components/CellMarkMenu';
 import PartnerCursors from '@/components/PartnerCursors';
 import { Flag, HelpCircle, Bomb } from 'lucide-react';
-import { MOBILE_CELL, PC_GAP, PC_MIN_CELL } from '@/utils/boardFit';
+import { MOBILE_BOARD_QUERY, MOBILE_CELL, PC_GAP, PC_MIN_CELL } from '@/utils/boardFit';
 
 interface GridProps {
   grid: GridData;
@@ -69,13 +68,6 @@ const START_CLASS = "border-amber-300/90 ring-2 ring-amber-300/70 bg-amber-400/2
 // useCellGestures) for a finger or a pen, whose :active is unreliable. No transition when it goes in.
 const PRESSED_CLASS = "active:duration-0 active:bg-slate-600/90 active:shadow-[inset_0_2px_6px_rgba(0,0,0,0.55)] data-pressed:duration-0 data-pressed:bg-slate-600/90 data-pressed:shadow-[inset_0_2px_6px_rgba(0,0,0,0.55)]";
 
-// Constant motion props: a new object at each render would be re-processed by framer-motion.
-const CELL_INITIAL = { scale: 0.8, opacity: 0 };
-const CELL_ANIMATE = { scale: 1, opacity: 1 };
-const CELL_HOVER = { scale: 1.06, zIndex: 10 };
-const CELL_TAP = { scale: 0.94 };
-const CELL_STYLE: React.CSSProperties = { touchAction: 'manipulation' };
-
 const sameCellProps = (a: CellProps, b: CellProps) =>
     (Object.keys(a) as (keyof CellProps)[]).every(k => k === 'cell' ? sameCell(a.cell, b.cell) : a[k] === b[k]);
 
@@ -83,6 +75,8 @@ const Cell = memo(function Cell({ x, y, cell, highlighted, lock, onCellClick, on
     const onClick = useCallback(() => onCellClick(x, y), [onCellClick, x, y]);
     const onRightClick = useCallback((e: React.MouseEvent) => onCellContext(e, x, y), [onCellContext, x, y]);
     const inert = lock === 'out' || lock === 'ready';
+    // Entrée animée au montage seulement. Pas sur la case de départ : son `animate-pulse` est la même propriété CSS.
+    const [enter] = useState(() => !highlighted);
     let content = null;
     // Closed cell — solid raised slate tile with subtle top highlight (frosted but opaque)
     let styleClass = cn(
@@ -149,26 +143,24 @@ const Cell = memo(function Cell({ x, y, cell, highlighted, lock, onCellClick, on
     if (lock === 'ready' && !cell.isOpen) {
         content = <span className="text-amber-200 font-bold text-base md:text-lg leading-none drop-shadow-[0_0_6px_rgba(251,191,36,0.9)]">✓</span>;
     }
-    const cursorClass = lock === 'out' ? "opacity-50 cursor-not-allowed" : lock === 'ready' ? "cursor-default" : "cursor-pointer";
+    const cursorClass = lock === 'out' ? "cursor-not-allowed" : lock === 'ready' ? "cursor-default" : "cursor-pointer";
 
     return (
-        <motion.div
-            initial={CELL_INITIAL}
-            animate={CELL_ANIMATE}
+        <div
+            // Entrée, survol et appui : `.cell-enter` et `.cell-live` (globals.css).
             className={cn(
                 cursorClass,
-                "w-full min-h-0 aspect-square border rounded-md flex items-center justify-center select-none transition-colors duration-100",
-                styleClass
+                "w-full min-h-0 aspect-square border rounded-md flex items-center justify-center select-none touch-manipulation transition-[color,background-color,border-color,transform] duration-100",
+                styleClass,
+                enter && "cell-enter",
+                !inert && "cell-live"
             )}
-            style={CELL_STYLE}
             data-cell={`${x},${y}`}
             onClick={onClick}
             onContextMenu={onRightClick}
-            whileHover={inert ? undefined : CELL_HOVER}
-            whileTap={inert ? undefined : CELL_TAP}
         >
             {content}
-        </motion.div>
+        </div>
     );
 }, sameCellProps);
 
@@ -276,10 +268,11 @@ export default function Grid({ grid: serverGrid, roomId, isScanning, onScan, myR
     const grid = useMemo(() => (optimistic ? overlayMsGrid(serverGrid, marks) : serverGrid), [optimistic, serverGrid, marks]);
 
     useEffect(() => {
-        const check = () => setIsMobile(window.innerWidth < 768);
+        const query = window.matchMedia(MOBILE_BOARD_QUERY);
+        const check = () => setIsMobile(query.matches);
         check();
-        window.addEventListener('resize', check);
-        return () => window.removeEventListener('resize', check);
+        query.addEventListener('change', check);
+        return () => query.removeEventListener('change', check);
     }, []);
 
     const state: ClickState = {

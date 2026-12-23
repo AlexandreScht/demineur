@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback, useMemo, useRef } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef, type CSSProperties } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   ChevronLeft, RotateCcw, Clock, Bomb, Lightbulb, Heart, Sparkles,
@@ -9,6 +9,8 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { socket } from "@/utils/socket";
+import { requireOnline } from "@/utils/online";
+import type { HexChannel } from "@/engine/hexSyncClient";
 import { roomPresence } from "@/utils/roomPresence";
 import { themeFor, THEME_META } from "@/utils/theme";
 import GameContainer from "@/components/GameContainer";
@@ -37,6 +39,8 @@ export interface HexGameProps {
   activeAccount: Account | null;
   notificationProps?: Omit<NotificationStackProps, "inGame">;
   pendingCount?: number;
+  /** La socket, ou le canal d'une partie tenue en local (engine/hexSyncClient.ts). */
+  channel?: HexChannel;
 }
 
 type PartnerCursor = { x: number; y: number; role?: string };
@@ -123,7 +127,7 @@ interface HexEndData extends RoomScoped { view?: HexBoardView; mistakes?: number
 interface HexCursorData extends RoomScoped { id: string; x?: number; y?: number; role?: string }
 
 export default function HexGame({
-  roomId, initData, onBack, activeAccount, notificationProps, pendingCount = 0,
+  roomId, initData, onBack, activeAccount, notificationProps, pendingCount = 0, channel = socket,
 }: HexGameProps) {
   const [mode, setMode] = useState<PlayMode>(initData.mode);
   const [settings, setSettings] = useState<HexSettings>(initData.settings);
@@ -142,7 +146,6 @@ export default function HexGame({
   const [mobileFlagMode, setMobileFlagMode] = useState(false);
   const [boardEpoch, setBoardEpoch] = useState(0); // bumped on each new board (drops touch gestures)
   const [time, setTime] = useState(0);
-  const [isMobile, setIsMobile] = useState(false);
 
   const showMinimap = useSessionStore((s) => s.showMinimap);
   const toggleMinimap = useSessionStore((s) => s.toggleMinimap);
@@ -176,17 +179,9 @@ export default function HexGame({
     root: boardRef,
     view: serverGrid,
     resetKey: `${roomId}|${boardEpoch}`,
-    canSend: () => socket.connected,
+    canSend: () => channel.connected,
   });
   const grid = useMemo(() => overlayHexGrid(serverGrid, marks), [serverGrid, marks]);
-
-  // Track mobile viewport
-  useEffect(() => {
-    const check = () => setIsMobile(window.innerWidth < 768);
-    check();
-    window.addEventListener("resize", check);
-    return () => window.removeEventListener("resize", check);
-  }, []);
 
   // Apply a fresh init payload (prop change or hex:init_game event).
   const applyInit = useCallback((d: HexInitData) => {
@@ -241,7 +236,7 @@ export default function HexGame({
       const now = Date.now();
       if (now - resyncAtRef.current < 2000) return;
       resyncAtRef.current = now;
-      socket.emit("hex:resync", { roomId });
+      channel.emit("hex:resync", { roomId });
     };
 
     const onDelta = (d: HexDelta) => {
@@ -339,27 +334,27 @@ export default function HexGame({
       });
     };
 
-    socket.on("hex:init_game", onInit);
-    socket.on("hex:update", onUpdate);
-    socket.on("hex:delta", onDelta);
-    socket.on("hex:hint_result", onHintResult);
-    socket.on("hex:level_complete", onLevelComplete);
-    socket.on("hex:game_over", onGameOver);
-    socket.on("hex:game_win", onGameWin);
-    socket.on("hex:partner_cursor", onPartnerCursor);
-    socket.on("hex:partner_leave", onPartnerLeave);
+    channel.on("hex:init_game", onInit);
+    channel.on("hex:update", onUpdate);
+    channel.on("hex:delta", onDelta);
+    channel.on("hex:hint_result", onHintResult);
+    channel.on("hex:level_complete", onLevelComplete);
+    channel.on("hex:game_over", onGameOver);
+    channel.on("hex:game_win", onGameWin);
+    channel.on("hex:partner_cursor", onPartnerCursor);
+    channel.on("hex:partner_leave", onPartnerLeave);
     return () => {
-      socket.off("hex:init_game", onInit);
-      socket.off("hex:update", onUpdate);
-      socket.off("hex:delta", onDelta);
-      socket.off("hex:hint_result", onHintResult);
-      socket.off("hex:level_complete", onLevelComplete);
-      socket.off("hex:game_over", onGameOver);
-      socket.off("hex:game_win", onGameWin);
-      socket.off("hex:partner_cursor", onPartnerCursor);
-      socket.off("hex:partner_leave", onPartnerLeave);
+      channel.off("hex:init_game", onInit);
+      channel.off("hex:update", onUpdate);
+      channel.off("hex:delta", onDelta);
+      channel.off("hex:hint_result", onHintResult);
+      channel.off("hex:level_complete", onLevelComplete);
+      channel.off("hex:game_over", onGameOver);
+      channel.off("hex:game_win", onGameWin);
+      channel.off("hex:partner_cursor", onPartnerCursor);
+      channel.off("hex:partner_leave", onPartnerLeave);
     };
-  }, [roomId, applyInit, flashExplosion, flashHint]);
+  }, [channel, roomId, applyInit, flashExplosion, flashHint]);
 
   // Clear timers on unmount
   useEffect(() => () => {
@@ -380,20 +375,20 @@ export default function HexGame({
   // waiting for its answer. A reveal is never anticipated: the cell only looks pressed.
   const reveal = useCallback((col: number, row: number) => {
     if (!hexCanReveal(grid[col]?.[row], gameState)) return;
-    flow.press(cellKey(col, row), () => emitWithAck(socket, "hex:reveal", { roomId, col, row }, REVEAL_ACK_MS));
-  }, [grid, gameState, roomId, flow]);
+    flow.press(cellKey(col, row), () => emitWithAck(channel, "hex:reveal", { roomId, col, row }, REVEAL_ACK_MS));
+  }, [channel, grid, gameState, roomId, flow]);
 
   // The cycle (none, flag, "?") runs on the displayed mark and leaves explicit; an automatic flag cannot be taken off.
   const flag = useCallback((col: number, row: number, mark?: CellMark) => {
     const target = hexMarkTarget(grid[col]?.[row], gameState, mark);
     if (target === null) return;
-    flow.mark(cellKey(col, row), target, () => emitWithAck(socket, "hex:flag", { roomId, col, row, mark: target }, MARK_ACK_MS));
-  }, [grid, gameState, roomId, flow]);
+    flow.mark(cellKey(col, row), target, () => emitWithAck(channel, "hex:flag", { roomId, col, row, mark: target }, MARK_ACK_MS));
+  }, [channel, grid, gameState, roomId, flow]);
 
   const useHint = useCallback(() => {
-    if (gameState !== "playing" || hintsLeft <= 0) return;
-    socket.emit("hex:hint", { roomId });
-  }, [gameState, hintsLeft, roomId]);
+    if (gameState !== "playing" || hintsLeft <= 0 || !requireOnline(channel)) return;
+    channel.emit("hex:hint", { roomId });
+  }, [channel, gameState, hintsLeft, roomId]);
 
   const handleMouseMove = useCallback((e: React.MouseEvent<HTMLDivElement>) => {
     // Seul dans la salle : personne ne peut recevoir le curseur (le serveur annonce room_presence).
@@ -404,23 +399,24 @@ export default function HexGame({
     if (!rect.width || !rect.height) return;
     const x = ((e.clientX - rect.left) / rect.width) * 100;
     const y = ((e.clientY - rect.top) / rect.height) * 100;
-    socket.emit("hex:cursor_move", { roomId, x, y, role: myRole });
+    channel.emit("hex:cursor_move", { roomId, x, y, role: myRole });
     lastCursorEmit.current = now;
-  }, [roomId, myRole]);
+  }, [channel, roomId, myRole]);
 
   const leaveBoard = useCallback(() => {
     if (!roomPresence.hasPeers(roomId)) return;
-    socket.emit("hex:cursor_leave", { roomId });
-  }, [roomId]);
+    channel.emit("hex:cursor_leave", { roomId });
+  }, [channel, roomId]);
 
   const restart = useCallback(() => {
-    socket.emit("hex:restart", { roomId });
-  }, [roomId]);
+    if (!requireOnline(channel)) return;
+    channel.emit("hex:restart", { roomId });
+  }, [channel, roomId]);
 
   const handleBack = useCallback(() => {
-    socket.emit("hex:leave_room", { roomId });
+    channel.emit("hex:leave_room", { roomId });
     onBack();
-  }, [roomId, onBack]);
+  }, [channel, roomId, onBack]);
 
   const copyRoom = useCallback(async () => {
     try {
@@ -501,7 +497,8 @@ export default function HexGame({
     </>
   );
 
-  const roomCodeBtn = (
+  // Partie locale pas encore connue du serveur : aucun code à partager.
+  const roomCodeBtn = roomId && (
     <button
       onClick={copyRoom}
       title="Copier le code de la salle"
@@ -514,9 +511,9 @@ export default function HexGame({
 
   return (
     <GameContainer isExploding={isExploding} theme={gameTheme}>
-      <div className="game-stage flex flex-col items-center w-full p-2 md:p-4 overflow-clip">
+      <div className="game-stage flex flex-col items-center w-full p-2 overflow-clip">
         {/* HUD — sticky, floats above the board */}
-        <div className="w-full max-w-6xl mb-3 md:mb-5 sticky top-0 z-30">
+        <div className="hud-stack w-full max-w-6xl mb-2 sticky top-0 z-30">
           {/* Desktop HUD — capsule style */}
           <div className={`hidden md:flex hud-capsule hud-border-shimmer ${themeMeta.tintClass} rounded-2xl px-4 py-3 items-center justify-between relative overflow-hidden`}>
             <button
@@ -527,7 +524,7 @@ export default function HexGame({
               Menu
             </button>
             <div className="flex flex-col items-center">
-              <span className="text-[10px] text-slate-500 uppercase tracking-[0.18em] font-bold leading-none mb-0.5">Mode</span>
+              <span className="text-[11px] text-slate-500 uppercase tracking-[0.18em] font-bold leading-none mb-0.5">Mode</span>
               <span className="flex items-center gap-2">
                 <span className={`text-sm font-black tracking-widest ${themeMeta.textClass}`}>
                   {isInfinite ? "HEXCELLS · INFINI" : "HEXCELLS"}
@@ -535,7 +532,7 @@ export default function HexGame({
                 {isInfinite && (
                   <span className="flex items-center gap-1 glass-tint-amber px-2 py-0.5 rounded-md text-[11px] font-bold text-amber-200">
                     <Trophy className="w-3 h-3 text-amber-300" />
-                    Lv {level}
+                    Niv. {level}
                   </span>
                 )}
               </span>
@@ -580,30 +577,34 @@ export default function HexGame({
                   {level}
                 </span>
               )}
-              <button
-                onClick={copyRoom}
-                title="Copier le code de la salle"
-                className="flex items-center gap-1 bg-slate-900/55 backdrop-blur-md rounded-2xl border border-slate-600/40 h-11 px-2.5 shadow-md shadow-black/40 text-[11px] font-mono font-bold text-slate-300"
-              >
-                {roomId}
-                {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5 text-slate-400" />}
-              </button>
+              {roomId && (
+                <button
+                  onClick={copyRoom}
+                  title="Copier le code de la salle"
+                  className="flex items-center gap-1 bg-slate-900/55 backdrop-blur-md rounded-2xl border border-slate-600/40 h-11 px-2.5 shadow-md shadow-black/40 text-[11px] font-mono font-bold text-slate-300"
+                >
+                  {roomId}
+                  {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5 text-slate-400" />}
+                </button>
+              )}
               <div className="flex items-center gap-1 bg-slate-900/55 backdrop-blur-md rounded-2xl border border-slate-600/40 h-11 px-2.5 shadow-md shadow-black/40">
-                {heartsEl}
+                {/* Au-delà de 3 cœurs : compteur, pour que le HUD tienne sur une ligne. */}
+                {!infiniteMistakes && settings.mistakesAllowed > 2 ? (
+                  <span className="flex items-center gap-1 text-rose-300 font-mono font-bold text-xs tabular-nums">
+                    <Heart className="w-3.5 h-3.5 text-rose-400 fill-rose-400/40" />{livesRemaining}
+                  </span>
+                ) : heartsEl}
               </div>
             </div>
           </div>
         </div>
 
-        {/* Mobile mode title */}
-        <div className="md:hidden mb-2 flex items-center gap-2">
-          <span className={`text-xs font-black tracking-widest ${themeMeta.textClass}`}>
-            {isInfinite ? "HEXCELLS · INFINI" : "HEXCELLS"}
-          </span>
-        </div>
-
         {/* In-game tools row */}
-        <div className="flex items-center gap-2 md:gap-3 mb-2 md:mb-3 flex-wrap justify-center">
+        <div className="flex items-center gap-2 md:gap-3 mb-2 flex-wrap justify-center">
+          {/* Mobile : titre du mode dans la rangée d'outils */}
+          <span className={`md:hidden text-xs font-black tracking-widest ${themeMeta.textClass}`}>
+            {isInfinite ? "INFINI" : "HEXCELLS"}
+          </span>
           {(settings.hintsCount > 0 || hintsLeft > 0) && (
             <button
               onClick={useHint}
@@ -646,7 +647,7 @@ export default function HexGame({
 
         {/* Legend — above the board */}
         <div
-          className="hidden md:flex flex-wrap items-center justify-center gap-x-6 gap-y-2 mb-3 text-sm text-slate-400 w-full"
+          className="hex-legend hidden md:flex flex-wrap items-center justify-center gap-x-6 gap-y-2 mb-2 text-sm text-slate-400 w-full"
           style={{ maxWidth: `min(95vw, ${Math.max(svgW + 24, 480)}px)` }}
         >
           <span className="flex items-center gap-2">
@@ -683,11 +684,6 @@ export default function HexGame({
 
         {/* Hex grid — container width scales with SVG natural width up to ~95vw */}
         <style>{`
-          @keyframes hex-board-drift {
-            0%   { background-position: 0% 0%; }
-            50%  { background-position: 100% 100%; }
-            100% { background-position: 0% 0%; }
-          }
           .hex-board-bg {
             background: linear-gradient(
               135deg,
@@ -697,8 +693,6 @@ export default function HexGame({
               #0d1c30 75%,
               #101428 100%
             );
-            background-size: 250% 250%;
-            animation: hex-board-drift 55s ease-in-out infinite;
           }
           @keyframes hex-board-shake {
             0%   { transform: translateX(0); }
@@ -717,21 +711,21 @@ export default function HexGame({
         `}</style>
         <motion.div
           key={shakeKey}
-          className={`board-slot ${shakeKey > 0 ? "hex-board-shake" : ""}`}
+          className={`board-slot hex-slot float-slot ${shakeKey > 0 ? "hex-board-shake" : ""}`}
           style={{ maxWidth: `min(99vw, ${Math.max(svgW + 24, 480)}px)`, width: "100%" }}
         >
+          {/* Gradient background (.hex-board-bg, statique), painted on the frame: it stays put while the board scrolls. */}
           <div
             ref={boardRef}
-            className="game-board board-scroll relative overflow-auto rounded-xl md:rounded-2xl border border-white/[0.08] shadow-[0_20px_60px_-15px_rgba(0,0,0,0.7)] w-full max-h-[calc(100dvh-200px)] md:max-h-[calc(100dvh-180px)]"
+            className="game-board board-scroll hex-board-bg relative overflow-auto rounded-xl md:rounded-2xl border border-white/[0.08] shadow-[0_20px_60px_-15px_rgba(0,0,0,0.7)] w-full max-h-[calc(100dvh-200px)] md:max-h-[calc(100dvh-180px)]"
             style={{ touchAction: "pan-x pan-y" }}
           >
-            {/* Animated gradient background — drifts top-left → bottom-right */}
-            <div className="hex-board-bg absolute inset-0 pointer-events-none" style={{ borderRadius: "inherit", minWidth: isMobile ? svgW + 4 : undefined, minHeight: isMobile ? svgH + 4 : undefined }} />
-            <div {...gestures.boardProps} className="relative p-0.5 md:p-1.5" onMouseMove={handleMouseMove} onMouseLeave={leaveBoard}>
+            <div {...gestures.boardProps} className="relative w-max mx-auto p-0.5 md:p-1.5" onMouseMove={handleMouseMove} onMouseLeave={leaveBoard}>
               <svg
                 viewBox={`0 0 ${svgW} ${svgH}`}
                 preserveAspectRatio="xMidYMid meet"
-                style={{ width: isMobile ? svgW : "100%", height: "auto", display: "block", touchAction: "pan-x pan-y", minWidth: isMobile ? svgW : undefined }}
+                className="hex-svg"
+                style={{ "--svg-w": svgW, "--svg-h": svgH, height: "auto", display: "block", touchAction: "pan-x pan-y" } as CSSProperties}
                 onContextMenu={e => e.preventDefault()}
               >
                 <defs>
@@ -957,7 +951,7 @@ export default function HexGame({
                     strokeWidth={1.5}
                   />
                   {cur.role && (
-                    <span className="mt-4 -ml-1 px-1.5 py-0.5 rounded-md bg-violet-950/85 border border-violet-300/50 text-[10px] font-mono font-bold text-violet-200 leading-none shadow-[0_0_8px_rgba(167,139,250,0.5)]">
+                    <span className="mt-4 -ml-1 px-1.5 py-0.5 rounded-md bg-violet-950/85 border border-violet-300/50 text-[11px] font-mono font-bold text-violet-200 leading-none shadow-[0_0_8px_rgba(167,139,250,0.5)]">
                       {cur.role}
                     </span>
                   )}
@@ -1065,7 +1059,7 @@ export default function HexGame({
         {/* ── Mobile-only controls: minimap toggle + flag/click toggle ── */}
         {!finished && (
           <div
-            className="game-actions md:hidden fixed z-[35] flex items-center gap-2"
+            className="game-actions hidden max-md:flex pointer-coarse:flex fixed z-[35] items-center gap-2"
             style={{
               right: "max(1rem, env(safe-area-inset-right))",
               bottom: "max(1rem, env(safe-area-inset-bottom))",

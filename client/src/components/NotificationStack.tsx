@@ -39,7 +39,8 @@ export default function NotificationStack({
     onDeclineInvite,
 }: NotificationStackProps) {
     if (incomingFriendRequests.length === 0 && incomingRequests.length === 0 && incomingInvites.length === 0) return null;
-    const positionClass = inGame ? "fixed top-[84px] right-4 z-[60]" : "fixed top-4 right-4 z-[60]";
+    // En jeu : sur tactile, au-dessus des commandes basses (.notif-ingame, globals.css) pour ne pas couvrir le plateau.
+    const positionClass = inGame ? "notif-ingame fixed right-4 z-[60]" : "fixed top-[calc(1rem+env(safe-area-inset-top))] right-4 z-[60]";
     const friendCardClass = inGame
       ? "glass-strong glass-tint-cyan rounded-2xl p-3 flex items-center gap-2 shadow-[0_10px_30px_-10px_rgba(56,189,248,0.5)] border border-cyan-300/25"
       : "bg-slate-900 rounded-2xl p-3 flex items-center gap-2 shadow-[0_10px_30px_-10px_rgba(56,189,248,0.5)] border border-cyan-300/25";
@@ -137,7 +138,7 @@ export default function NotificationStack({
                           <div className="flex-1 min-w-0">
                               <div className="flex items-center gap-1.5 flex-wrap">
                                   <span className="text-[11px] text-slate-400 uppercase tracking-wider font-semibold">Invitation</span>
-                                  <span className={`px-1.5 py-0.5 rounded-md text-[9px] font-bold border ${st.badge}`}>{label}</span>
+                                  <span className={`px-1.5 py-0.5 rounded-md text-[11px] font-bold border ${st.badge}`}>{label}</span>
                               </div>
                               <div className="text-sm font-bold text-white truncate">
                                   {inv.fromPseudo}<span className="font-mono text-slate-400 text-xs">#{inv.fromTag}</span>

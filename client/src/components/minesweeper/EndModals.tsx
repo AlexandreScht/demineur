@@ -130,19 +130,19 @@ export default function EndModals({
                                 onClick={onRestart}
                                 className="w-full py-4 bg-gradient-to-r from-emerald-300 to-teal-400 text-slate-950 font-black text-xl transition-all rounded-2xl shadow-[0_10px_40px_-10px_rgba(52,211,153,0.6)] hover:brightness-110 active:scale-[0.98]"
                             >
-                                PLAY AGAIN
+                                REJOUER
                             </button>
                             <button
                                 onClick={() => onSetShowGameWinModal(false)}
                                 className="w-full py-4 glass glass-sheen text-white font-bold text-xl transition-colors rounded-2xl hover:bg-white/10"
                             >
-                                VIEW BOARD
+                                VOIR LE PLATEAU
                             </button>
                             <button
                                 onClick={onLeaveRoom}
                                 className="w-full py-4 glass-soft text-slate-200 font-black text-xl hover:bg-white/10 transition-colors rounded-2xl"
                             >
-                                RETURN TO HOME
+                                RETOUR À L&apos;ACCUEIL
                             </button>
                         </div>
                     </motion.div>
@@ -157,12 +157,12 @@ export default function EndModals({
                 >
                     <div className="max-w-7xl mx-auto flex justify-between items-center gap-4 flex-wrap">
                         <div className="flex items-center gap-2">
-                             <span className="text-mint-accent font-bold text-xl drop-shadow-[0_0_8px_rgba(52,211,153,0.5)]">VICTORY</span>
+                             <span className="text-mint-accent font-bold text-xl drop-shadow-[0_0_8px_rgba(52,211,153,0.5)]">VICTOIRE</span>
                              <button
                                 onClick={() => onSetShowGameWinModal(true)}
                                 className="text-sm text-slate-400 hover:text-white underline ml-2"
                              >
-                                Show Menu
+                                Voir le menu
                              </button>
                         </div>
 
@@ -172,7 +172,7 @@ export default function EndModals({
                                     onClick={onRestart}
                                     className="px-6 py-2 bg-gradient-to-r from-emerald-300 to-teal-400 text-slate-950 font-bold rounded-xl shadow-[0_0_18px_rgba(52,211,153,0.4)] hover:brightness-110 transition-all"
                                 >
-                                    PLAY AGAIN
+                                    REJOUER
                                 </button>
                             )}
                             <button

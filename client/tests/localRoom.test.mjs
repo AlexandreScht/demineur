@@ -36,6 +36,8 @@ test('Worker absent, repli immédiat, journal explicite et reprise localStorage'
   assert.equal(stateHash(await recover(store.read())), stateHash(room.game));
   const incompatible = { ...store.read(), engine: 'old', hash: 0 };
   await assert.rejects(recover(incompatible));
+  // Coop d'un client d'avant : son empreinte est celle de l'écran, pas du journal (arrêté au transfert).
+  assert.equal(stateHash(await recover({ ...incompatible, coop: true })), stateHash(room.game));
   for (let i = 0; i < 5000; i++) append(room.data, room.game, { k: 'f', x, y, m: 0 });
   assert.ok(room.data.log.length < 10);
   assert.equal(stateHash(await recover(room.data)), stateHash(room.game));

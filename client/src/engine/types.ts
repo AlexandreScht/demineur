@@ -1,5 +1,6 @@
-import type { CellData, InfiniteOptions } from '../utils/types';
+import type { CellData, HexSettings, InfiniteOptions } from '../utils/types';
 import type Game from './gameLogic.js';
+import type { createHexGame } from './engine/hexRoom.js';
 
 export interface Config {
     difficulty: string;
@@ -59,7 +60,33 @@ export type LocalGame = {
     hash?: number;
     coop?: boolean;
 };
-export type Task = 'ms:generate' | 'ms:nextLevel';
+export type HexConfig = { mode: string; settings: HexSettings; infiniteOptions?: InfiniteOptions; seed: string };
+export type HexAction = {
+    seq: number;
+    t: number;
+    k: 'c' | 'f' | 'h' | 'r';
+    col?: number;
+    row?: number;
+    m?: number;
+    s?: string;
+};
+export type HexLocalGame = {
+    v: 1;
+    gameId: string;
+    engine: string;
+    kind: 'hex';
+    config: HexConfig;
+    roomId: string | null;
+    writer: string;
+    started: number;
+    ackSeq: number;
+    log: HexAction[];
+    base?: undefined;
+    hash?: number;
+    coop?: boolean;
+};
+export type SyncData = LocalGame | HexLocalGame;
+export type Task = 'ms:generate' | 'ms:nextLevel' | 'hex:reveal' | 'hex:nextBoard' | 'hex:replay';
 export type Generation = {
     config: Required<Omit<Config, 'mines' | 'scansAvailable'>> & { minesCount: number; customScans: number };
     seed?: number;
@@ -67,6 +94,7 @@ export type Generation = {
     lastRow?: Cell[];
 };
 export type Result = { grid: Cell[][]; minesCount: number; meta?: { seed?: number; fallback?: boolean } };
+export type HexEngine = ReturnType<typeof createHexGame>;
 export type LocalEngine = Omit<Game, 'grid'> & {
     grid: Cell[][];
     level: number;

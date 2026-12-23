@@ -6,6 +6,10 @@ export const PC_MIN_CELL = 28;
 export const MOBILE_CELL = 30;
 /** Plafond de la case (px) sur PC. */
 export const MAX_CELL = 40;
+/** Plafond sur grand écran (1600 × 900 et plus, globals.css). */
+export const MAX_CELL_LARGE = 48;
+/** Écrans à cases fixes de `MOBILE_CELL` px : mobile, et paysage tactile (mêmes requêtes dans globals.css). */
+export const MOBILE_BOARD_QUERY = '(max-width: 767px), (pointer: coarse) and (max-height: 500px)';
 /** Écart entre cases (px) sur PC (`md:gap-x-1 md:gap-y-[4px]` dans Grid.tsx) et sur mobile (`gap-*-[2px]`). */
 export const PC_GAP = 4;
 export const MOBILE_GAP = 2;
@@ -21,9 +25,9 @@ const BORDER = 1;
  */
 export const SCROLLBAR_ROOM = 15;
 
-/** Largeur d'un plateau Démineur à cases de `MAX_CELL` px (écart, marge interne et bordures de PC comprises). */
-export const boardMaxWidth = (cols: number) =>
-    cols ? cols * MAX_CELL + (cols - 1) * PC_GAP + 2 * PC_PAD + 2 * BORDER : 340;
+/** Largeur d'un plateau Démineur à cases de `cell` px (écart, marge interne et bordures de PC comprises). */
+export const boardMaxWidth = (cols: number, cell: number = MAX_CELL) =>
+    cols ? cols * cell + (cols - 1) * PC_GAP + 2 * PC_PAD + 2 * BORDER : 340;
 
 /** Plafond de largeur sous 768 px, inchangé : cases de 40 px, écart de 4 px, 40 px de marge (celles d'avant la réduction des marges PC). */
 export const mobileBoardMaxWidth = (cols: number) => (cols ? cols * MAX_CELL + (cols - 1) * 4 + 40 : 340);
@@ -36,6 +40,7 @@ export const mobileBoardMaxWidth = (cols: number) => (cols ? cols * MAX_CELL + (
  */
 export const mineBoardStyle = (cols: number, rows: number): CSSProperties => ({
     '--board-w': `${boardMaxWidth(cols)}px`,
+    '--board-w-xl': `${boardMaxWidth(cols, MAX_CELL_LARGE)}px`,
     '--board-w-m': `${mobileBoardMaxWidth(cols)}px`,
     '--cols': cols || 1,
     '--rows': rows || 1,

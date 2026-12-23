@@ -2,13 +2,13 @@
 import { motion } from 'framer-motion';
 import { Play, LogIn, User, UserPlus, X } from 'lucide-react';
 import { isInfiniteMode } from '@/utils/theme';
+import { difficultyLabel } from '@/utils/labels';
 import { Account, AccountInfo } from '@/utils/types';
 
 export interface AccountPickerProps {
     accounts: Account[];
     accountsInfo: AccountInfo[];
     newPseudoInput: string;
-    isCreatingAccount: boolean;
     onNewPseudoChange: (val: string) => void;
     onCreateAccount: () => void;
     onSelectAccount: (acc: Account) => void;
@@ -24,7 +24,6 @@ export default function AccountPicker({
     accounts,
     accountsInfo,
     newPseudoInput,
-    isCreatingAccount,
     onNewPseudoChange,
     onCreateAccount,
     onSelectAccount,
@@ -64,14 +63,14 @@ export default function AccountPicker({
                                         {hasGame ? (
                                             <div className="text-xs text-slate-300/80 mt-0.5">
                                                 <span className={isInfiniteMode(info?.gameMode) ? 'text-violet-accent font-bold' : 'text-cyan-accent font-bold'}>
-                                                    {isInfiniteMode(info?.gameMode) ? 'INFINITE' : 'CLASSIC'}
+                                                    {isInfiniteMode(info?.gameMode) ? 'INFINI' : 'CLASSIQUE'}
                                                 </span>
                                                 <span className="text-slate-500 mx-1">·</span>
-                                                <span className="capitalize">{info?.gameDifficulty}</span>
+                                                <span>{difficultyLabel(info?.gameDifficulty)}</span>
                                                 {isInfiniteMode(info?.gameMode) && info.gameLevel && (
                                                     <>
                                                         <span className="text-slate-500 mx-1">·</span>
-                                                        <span>Lv {info.gameLevel}</span>
+                                                        <span>Niv. {info.gameLevel}</span>
                                                     </>
                                                 )}
                                             </div>
@@ -87,7 +86,7 @@ export default function AccountPicker({
                                                 className="px-3 py-1.5 rounded-xl text-xs font-bold bg-gradient-to-r from-violet-300 to-fuchsia-300 text-slate-950 hover:brightness-110 active:scale-95 transition-all shadow-[0_0_14px_rgba(167,139,250,0.4)] flex items-center gap-1"
                                                 title="Reprendre la partie"
                                             >
-                                                <Play className="w-3 h-3" /> RESUME
+                                                <Play className="w-3 h-3" /> REPRENDRE
                                             </button>
                                         )}
                                         <button
@@ -95,7 +94,7 @@ export default function AccountPicker({
                                             className="px-3 py-1.5 rounded-xl text-xs font-bold bg-gradient-to-r from-cyan-300 to-sky-300 text-slate-950 hover:brightness-110 active:scale-95 transition-all shadow-[0_0_14px_rgba(56,189,248,0.4)] flex items-center gap-1"
                                             title="Utiliser ce compte"
                                         >
-                                            <LogIn className="w-3 h-3" /> SELECT
+                                            <LogIn className="w-3 h-3" /> CHOISIR
                                         </button>
                                         <button
                                             onClick={() => onRemoveAccount(acc)}
@@ -126,20 +125,19 @@ export default function AccountPicker({
                         value={newPseudoInput}
                         onChange={(e) => onNewPseudoChange(e.target.value.slice(0, 32))}
                         onKeyDown={(e) => e.key === 'Enter' && newPseudoInput.trim().length > 0 && onCreateAccount()}
-                        disabled={isCreatingAccount}
                         className="flex-1 px-4 py-3 rounded-2xl text-white focus:outline-none focus:border-cyan-300/60 focus:shadow-[0_0_20px_rgba(56,189,248,0.25)] transition-all placeholder:text-slate-500 glass"
                     />
                     <button
                         onClick={onCreateAccount}
-                        disabled={newPseudoInput.trim().length === 0 || isCreatingAccount}
+                        disabled={newPseudoInput.trim().length === 0}
                         className={`px-5 py-3 rounded-2xl font-bold transition-all min-w-[120px] glass-sheen flex items-center justify-center gap-2 ${
-                            newPseudoInput.trim().length > 0 && !isCreatingAccount
+                            newPseudoInput.trim().length > 0
                                 ? 'bg-gradient-to-r from-cyan-300 to-violet-300 text-slate-950 shadow-[0_0_25px_rgba(56,189,248,0.4)] hover:brightness-110'
                                 : 'bg-violet-400/15 border border-violet-300/20 text-violet-200 cursor-not-allowed'
                         }`}
                     >
                         <UserPlus className="w-4 h-4" />
-                        {isCreatingAccount ? '...' : 'CREATE'}
+                        CRÉER
                     </button>
                 </div>
                 <p id="pseudo-help" className="text-sm text-slate-400 leading-relaxed">

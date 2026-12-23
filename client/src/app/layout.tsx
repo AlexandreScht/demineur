@@ -16,7 +16,7 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: "Demineurs V2",
-  description: "Real-time co-op Minesweeper.",
+  description: "Démineur coopératif en temps réel.",
 };
 
 export const viewport: Viewport = {
@@ -42,6 +42,8 @@ export default function RootLayout({
         <Toaster
           position="top-center"
           theme="dark"
+          offset={{ top: 'calc(env(safe-area-inset-top) + 8px)' }}
+          mobileOffset={{ top: 'calc(env(safe-area-inset-top) + 8px)' }}
           toastOptions={{
             style: {
               background: 'rgba(17, 23, 45, 0.7)',

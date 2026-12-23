@@ -20,8 +20,23 @@ export function warmWorker() {
     }
 }
 
-export function runTask(type: Task, payload: Generation, signal?: AbortSignal): Promise<Result> {
-    return new Promise((resolve, reject) => {
+/** Worker d'avance neuf (son script passe alors par le service worker), résolu quand il répond. */
+export function rewarmWorker(): Promise<void> {
+    idle?.terminate();
+    idle = undefined;
+    warmWorker();
+    const worker = idle as Worker | undefined;
+    if (!worker) return Promise.resolve();
+    return new Promise<void>((resolve, reject) => {
+        worker.addEventListener('message', () => resolve(), { once: true });
+        worker.addEventListener('error', () => reject(new Error('Worker indisponible')), { once: true });
+        worker.postMessage({ id: 0, type: 'ping' });
+    });
+}
+
+export function runTask<T = Result>(type: Task, payload: Generation | object, signal?: AbortSignal): Promise<T> {
+    return new Promise<T>((resolve, reject) => {
+        if (signal?.aborted) return reject(new Error('Annulé'));
         const worker = idle ?? spawn();
         idle = undefined;
         const id = ++serial;
@@ -55,4 +70,11 @@ export function runTask(type: Task, payload: Generation, signal?: AbortSignal): 
             fail(String(err));
         }
     });
+}
+
+/** La génération des parties du Démineur : un seul worker (une course de plusieurs n'apportait pas de gain mesurable). */
+export function generateTask<T = Result>(
+    type: Task, payload: Generation | object, signal?: AbortSignal,
+): Promise<T> {
+    return runTask<T>(type, payload, signal);
 }

@@ -29,7 +29,7 @@
 html, body {
   background: var(--bg-base);
   color: var(--foreground);
-  min-height: 100vh;
+  min-height: 100dvh;
   /* `manipulation` disables double-tap-to-zoom (eliminates the 300ms click
      delay) while still allowing pan and pinch-zoom. Never use pan-x pan-y
      alone on the root — it re-introduces the 300ms delay and breaks tap
@@ -272,12 +272,7 @@ body::after {
 }
 .animate-heartbeat { animation: heartbeat 2.5s ease-in-out infinite; }
 
-/* === Hex board animated gradient background === */
-@keyframes hex-board-drift {
-  0%   { background-position: 0% 0%; }
-  50%  { background-position: 100% 100%; }
-  100% { background-position: 0% 0%; }
-}
+/* === Hex board gradient background (statique : l'animation coûtait un cœur entier) === */
 .hex-board-bg {
   background: linear-gradient(
     135deg,
@@ -287,8 +282,6 @@ body::after {
     #0c1422 75%,
     #080e1c 100%
   );
-  background-size: 300% 300%;
-  animation: hex-board-drift 18s ease-in-out infinite;
 }
 
 /* Hide scrollbars */
@@ -328,6 +321,25 @@ html, body { -ms-overflow-style: none; scrollbar-width: none; }
 
 /* Custom range thumb styling kept invisible (RangeSlider draws its own thumb) */
 input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; }
+
+/* Cases du Démineur (Grid.tsx), en CSS seul : 700 `motion.div` bloquaient le fil principal à l'affichage.
+   L'entrée ne laisse rien d'actif après elle (`backwards`) ; `.cell-live` : case cliquable. */
+@keyframes cell-enter {
+  from { transform: scale(.8); opacity: 0; }
+}
+.cell-enter { animation: cell-enter .3s cubic-bezier(.25, .1, .35, 1) backwards; }
+/* Case devenue case de départ après son montage : la liste garde l'entrée terminée, sans la rejouer ensuite. */
+.cell-enter.animate-pulse {
+  animation: cell-enter .3s cubic-bezier(.25, .1, .35, 1) backwards, var(--animate-pulse);
+}
+@media (hover: hover) {
+  .cell-live:hover { transform: scale(1.06); z-index: 10; }
+}
+.cell-live:active, .cell-live[data-pressed] { transform: scale(.94); }
+@media (prefers-reduced-motion: reduce) {
+  .cell-enter, .cell-enter.animate-pulse { animation: none; }
+  .cell-live:hover, .cell-live:active, .cell-live[data-pressed] { transform: none; }
+}
 
 /* Game boards: a long press must neither select text nor open the iOS callout */
 .game-board {
@@ -414,6 +426,9 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; appearance
 @media (max-width: 767px) {
   :root { --overview-bottom: calc(max(1rem, var(--safe-bottom)) + 5rem); }
 }
+@media (pointer: coarse) {
+  :root { --overview-bottom: calc(max(1rem, var(--safe-bottom)) + 5rem); }
+}
 @theme inline {
   --font-mono: var(--font-geist-mono), monospace;
 }
@@ -450,6 +465,8 @@ button[role="switch"]::after {
 }
 button:enabled { cursor: pointer; }
 button:disabled { cursor: not-allowed; }
+/* Outil épuisé : distinct d'un outil actif (un bouton en attente, cursor-wait, reste net). */
+button:disabled:not(.cursor-wait) { opacity: .5; }
 button:enabled:active { filter: brightness(.87); }
 button:focus-visible, input:focus-visible, [role="slider"]:focus-visible {
   outline: 3px solid #d5c6ff;
@@ -621,6 +638,8 @@ input[type="text"]::placeholder { color: var(--muted); }
 .friend-row > .flex-1 { flex-basis: 8rem; }
 .settings [role="dialog"] { background: #191f39; border-color: #a78bfa70; }
 body:has(.social-content.fixed, .result-overlay) .settings { visibility: hidden; }
+/* Salon Versus sur téléphone : le bouton (réglage de la minimap, sans effet ici) tombait sur « Quitter ». */
+@media (max-width: 767px) { body:has(.versus-lobby) .settings { visibility: hidden; } }
 .connection {
   background: #10162af2;
   margin: 0 env(safe-area-inset-right) var(--safe-bottom) 0;
@@ -648,7 +667,7 @@ body:has(.social-content.fixed, .result-overlay) .settings { visibility: hidden;
   .board-slot { flex: 0 1 auto; min-height: 0; }
   .board-slot > .board-scroll { max-height: 100%; }
   /* Minimap ouverte : la page défile pour dégager le coin ; les HUD collants ne doivent pas recouvrir le haut du plateau. */
-  .game-shell:has(.mine-slot):has(.overview) .sticky { position: static; }
+  .game-shell:has(.float-slot):has(.overview) .sticky { position: static; }
 }
 .board-scroll {
   background-color: #0c1225;
@@ -675,7 +694,7 @@ body:has(.social-content.fixed, .result-overlay) .settings { visibility: hidden;
 @media (min-width: 768px) and (min-height: 501px) {
   /* Marges de la scène réduites au strict nécessaire : 8 px en haut ; en bas, la bande des commandes fixes (boutons de
      48 px à 16 px du bord + pastille Social, soit 72 px). La minimap se pose au ras du bouton réglages. */
-  .game-shell:has(.mine-slot), .game-shell:has(.mine-slot):has(.overview) {
+  .game-shell:has(.float-slot), .game-shell:has(.float-slot):has(.overview) {
     --overview-bottom: calc(max(1rem, var(--safe-bottom)) + 3.25rem);
     padding-top: calc(var(--safe-top) + .5rem);
     --shell-pad: calc(4.5rem + var(--safe-bottom));
@@ -683,10 +702,10 @@ body:has(.social-content.fixed, .result-overlay) .settings { visibility: hidden;
   }
   /* Minimap affichée : la page gagne exactement la hauteur qui amène le bas du plateau au-dessus du haut de la minimap
      quand on la défile tout en bas. --overview-h sans repli : non défini (minimap fermée) => marge invalide => 0. */
-  .game-shell:has(.mine-slot):has(.overview) {
+  .game-shell:has(.float-slot):has(.overview) {
     margin-bottom: max(0px, calc(var(--overview-bottom) + var(--overview-h) + .25rem - var(--shell-pad)));
   }
-  .mine-slot { flex: 1 1 0%; container-type: size; }
+  .float-slot { flex: 1 1 0%; container-type: size; }
   /* La minimap (fixe, en bas à droite) flotte AU-DESSUS du plateau : elle ne change ni sa taille ni le nombre de lignes
      visibles. Pour dégager le coin bas-droit, la page défile d'une marge (margin-bottom du shell, ci-dessous). */
   .mine-slot > .mine-board {
@@ -700,6 +719,40 @@ body:has(.social-content.fixed, .result-overlay) .settings { visibility: hidden;
     --w: min(var(--board-w), 100cqw, calc(var(--cols) * var(--cell) + (var(--cols) - 1) * var(--gap) + var(--chrome-x) + var(--sb)));
     width: var(--w);
     max-height: 100%;
+  }
+}
+/* Tactile à écran large (tablette) : les commandes drapeau / minimap occupent la bande basse. */
+@media (min-width: 768px) and (min-height: 501px) and (pointer: coarse) {
+  .game-shell:has(.float-slot), .game-shell:has(.float-slot):has(.overview) {
+    --overview-bottom: calc(max(1rem, var(--safe-bottom)) + 5rem);
+    --shell-pad: calc(5.5rem + var(--safe-bottom));
+  }
+}
+/* Grand écran : cases jusqu'à 48 px (--board-w est posée en style inline par mineBoardStyle, d'où !important). */
+@media (min-width: 1600px) and (min-height: 900px) {
+  .mine-board { --board-w: var(--board-w-xl) !important; }
+}
+/* Cases fixes (Grid.tsx : MOBILE_BOARD_QUERY) : la grille plus étroite que son cadre est centrée ; plus large, elle
+   défile depuis la gauche. */
+@media (max-width: 767px), (pointer: coarse) and (max-height: 500px) {
+  .mine-board .game-board { width: max-content; margin-inline: auto; }
+}
+/* Paysage tactile de 768 px et plus : mêmes cotes que sur mobile (cases 30 px, écart 2 px, marge 6 px). */
+@media (min-width: 768px) and (pointer: coarse) and (max-height: 500px) {
+  .mine-board { width: min(var(--board-w-m), 100%); padding: 6px; }
+  .mine-board .game-board > .grid { gap: 2px; }
+}
+/* Hexcells : viewBox inchangé, seule la taille à l'écran change. Naturel : hexagones d'environ 75 px. Mobile et écrans
+   bas : 0,65 (environ 48 px). PC : la taille qui tient dans la scène, entre 0,55 (environ 40 px) et 1 ; en deçà le
+   plateau défile. Le cadre épouse le SVG (les curseurs partenaires sont en pourcentage de celui-ci). */
+.hex-svg { width: calc(var(--svg-w) * 1px); }
+.hex-slot > .board-scroll { width: fit-content; }
+@media (max-width: 767px), (max-height: 500px) {
+  .hex-svg { width: calc(var(--svg-w) * .65px); }
+}
+@media (min-width: 768px) and (min-height: 501px) {
+  .hex-svg {
+    width: clamp(calc(var(--svg-w) * .55px), min(100cqw - 16px, (100cqh - 16px) * var(--svg-w) / var(--svg-h)), calc(var(--svg-w) * 1px));
   }
 }
 .mine-hud > div, .hex-hud .h-11, .rival, .hud-capsule {
@@ -718,7 +771,7 @@ body:has(.social-content.fixed, .result-overlay) .settings { visibility: hidden;
 }
 /* Scène Démineur mobile à hauteur d'écran : même principe qu'à PC (la minimap flotte, la page défile d'une marge). */
 @media (max-width: 767px) and (min-height: 501px) {
-  .game-shell:has(.mine-slot):has(.overview) {
+  .game-shell:has(.float-slot):has(.overview) {
     --shell-pad: calc(6rem + var(--safe-bottom));
     padding-bottom: var(--shell-pad);
     margin-bottom: max(0px, calc(var(--overview-bottom) + var(--overview-h) + .25rem - var(--shell-pad)));
@@ -770,6 +823,13 @@ body:has(.result-overlay) :is(.social-trigger, .connection, .game-actions, .over
   .hex-hud > div:first-child > div { padding-inline: 5px; }
   .hex-hud > div:last-child { margin-left: auto; }
   .duel-hud { gap: 2px; padding-block: 3px; }
+  .overview { bottom: var(--overview-bottom); top: auto; }
+  .result-bar { padding: .5rem .5rem calc(4.5rem + var(--safe-bottom)); }
+  .result-bar > div { gap: .25rem; }
+  .game-shell:has(.result-bar) { padding-bottom: calc(14rem + var(--safe-bottom)); }
+  .result-bar button { padding-inline: .75rem; }
+}
+@media (max-width: 767px), (pointer: coarse) {
   .game-actions {
     background: #151c34f5;
     padding: 5px;
@@ -781,11 +841,8 @@ body:has(.result-overlay) :is(.social-trigger, .connection, .game-actions, .over
   .game-actions button:last-child[aria-pressed="true"] { background: #522034; border-color: #fb7185; }
   .game-shell .social-trigger { bottom: max(1.6rem, var(--safe-bottom)); margin-bottom: 0; }
   body:has(.game-actions) .settings { display: none; }
-  .overview { bottom: var(--overview-bottom); top: auto; }
-  .result-bar { padding: .5rem .5rem calc(4.5rem + var(--safe-bottom)); }
-  .result-bar > div { gap: .25rem; }
-  .game-shell:has(.result-bar) { padding-bottom: calc(14rem + var(--safe-bottom)); }
-  .result-bar button { padding-inline: .75rem; }
+  /* La place en bas à droite est aux commandes : la latence passe à côté du bouton Social. */
+  body:has(.game-actions) .connection { right: auto; left: calc(5rem + env(safe-area-inset-left)); }
 }
 @media (max-width: 370px) {
   .setup-panel .grid-cols-5 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -797,7 +854,15 @@ body:has(.result-overlay) :is(.social-trigger, .connection, .game-actions, .over
 }
 @media (max-height: 500px) {
   .game-shell .sticky { position: static; }
-  .board-scroll { min-height: min(45dvh, 180px); }
+  .board-scroll { min-height: min(45dvh, 180px); max-height: calc(100dvh - 16px); }
+  .hud-stack { margin-bottom: 4px; }
+  .hud-stack .hud-capsule { padding-block: 4px; }
+  .hex-legend { display: none; }
+  /* Versus : adversaire et commandes sur une ligne. */
+  .duel-stack { flex-direction: row; flex-wrap: wrap; align-items: stretch; }
+  .duel-stack > * { flex: 1 1 auto; }
+  .duel-stack > .rival { flex: 1 1 16rem; width: auto; }
+  .duel-stack .duel-word, .duel-stack .duel-badges { display: none; }
   .social-content > :not(:last-child) { padding-block: .5rem; }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -806,4 +871,29 @@ body:has(.result-overlay) :is(.social-trigger, .connection, .game-actions, .over
     animation-iteration-count: 1 !important;
     transition-duration: .01ms !important;
   }
+}
+
+/* En jeu : notifications et pastille de génération. En haut sur PC ; sur tactile, au-dessus des commandes basses. */
+.notif-ingame { top: calc(84px + var(--safe-top)); }
+.gen-pill { top: calc(12px + var(--safe-top)); }
+@media (max-width: 767px), (pointer: coarse) {
+  .notif-ingame { top: auto; bottom: var(--overview-bottom); left: 0; right: 0; margin-inline: auto; }
+  .gen-pill { top: auto; bottom: var(--overview-bottom); }
+  body:has(.result-bar) .notif-ingame { bottom: calc(11rem + var(--safe-bottom)); }
+}
+
+/* Petits écrans en hauteur, compte connecté : marque et marges réduites, les boutons flottants Social et Réglages ne
+   couvrent plus « Rejoindre » ni « Lancer la partie ». */
+@media (max-height: 700px) {
+  .home-stage:has(> .home-content:not(.welcome)) { padding-top: calc(.5rem + var(--safe-top)); }
+  .home-content:not(.welcome) { gap: .75rem; }
+  .home-content:not(.welcome) .brand h1 { font-size: 1.75rem; }
+  .home-content:not(.welcome) .brand p { margin-top: .25rem; }
+  .home-content:not(.welcome) .mode-list { gap: .5rem; }
+  .home-content:not(.welcome) .mode-card { padding-block: .65rem; }
+  .home-content:not(.welcome) .join-room { padding-top: .5rem; margin-top: 0; }
+  .home-content:not(.welcome) .setup-panel { gap: .75rem; }
+  /* Réglage d'une partie : le sous-titre de marque cède sa place à « Lancer la partie ». */
+  .home-content:has(.setup-panel) { gap: .5rem; }
+  .home-content:has(.setup-panel) .brand p { display: none; }
 }

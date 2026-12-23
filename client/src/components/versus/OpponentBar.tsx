@@ -260,11 +260,11 @@ export default function OpponentBar({
                     {opponent.pseudo}
                 </span>
                 {!opponent.alive ? (
-                    <span className="px-1.5 py-0.5 rounded-md text-[10px] font-bold border bg-rose-500/20 text-rose-200 border-rose-300/40 shrink-0 whitespace-nowrap tabular-nums">
+                    <span className="px-1.5 py-0.5 rounded-md text-[11px] font-bold border bg-rose-500/20 text-rose-200 border-rose-300/40 shrink-0 whitespace-nowrap tabular-nums">
                         {format === 'infinite' ? `💀 #${oppBoardNumber}` : 'Éliminé'}
                     </span>
                 ) : !opponent.connected ? (
-                    <span className="px-1.5 py-0.5 rounded-md text-[10px] font-bold border bg-slate-500/20 text-slate-300 border-slate-400/30 shrink-0">
+                    <span className="px-1.5 py-0.5 rounded-md text-[11px] font-bold border bg-slate-500/20 text-slate-300 border-slate-400/30 shrink-0">
                         Déco
                     </span>
                 ) : null}

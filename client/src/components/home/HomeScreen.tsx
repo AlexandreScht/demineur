@@ -1,7 +1,7 @@
 /* eslint-disable react-hooks/set-state-in-effect */
 "use client";
 import { motion } from 'framer-motion';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { Bomb, Flag, ChevronRight, Play, User, Users, Hexagon, Swords } from 'lucide-react';
 import MinesweeperSetup, { MinesweeperConfig } from '@/components/minesweeper/MinesweeperSetup';
@@ -12,12 +12,14 @@ import NotificationStack, { NotificationStackProps } from '@/components/Notifica
 import AccountPicker, { AccountPickerProps } from '@/components/home/AccountPicker';
 import { socket } from '@/utils/socket';
 import { isInfiniteMode, themeFor } from '@/utils/theme';
+import { difficultyLabel } from '@/utils/labels';
+import { setUnconfirmed } from '@/utils/online';
+import {
+    ACCOUNTS_KEY, ACTIVE_ACCOUNT_KEY, accountKey, confirmAccount, newAccount, readClaims, writeClaims, type Claims,
+} from '@/utils/accountClaim';
 import { Account, AccountInfo, PlayMode, VersusConfig } from '@/utils/types';
 
-const ACCOUNTS_KEY = 'minesweeper_accounts';
-export const ACTIVE_ACCOUNT_KEY = 'minesweeper_active_account';
-
-const accountKey = (a: Account) => `${a.pseudo}#${a.tag}`;
+export { ACTIVE_ACCOUNT_KEY };
 
 function readAccountsFromStorage(): Account[] {
     if (typeof window === 'undefined') return [];
@@ -39,59 +41,103 @@ function writeAccountsToStorage(accounts: Account[]) {
 
 // Multi-pseudo accounts (persistent in localStorage) + server presence.
 // `homeProps` is spread into <HomeScreen/>; resume/switch side effects stay in the page.
-export function useAccounts() {
+// Un compte est créé sur l'appareil (utils/accountClaim.ts) puis enregistré à la connexion : tant qu'il ne l'est pas
+// (`pending`), il n'est ni annoncé ni envoyé au serveur. `onConfirmed` : le serveur a répondu (nom parfois changé).
+export function useAccounts(onConfirmed?: (sent: Account, account: Account) => void) {
     const [accounts, setAccounts] = useState<Account[]>([]);
     const [accountsInfo, setAccountsInfo] = useState<AccountInfo[]>([]);
     const [activeAccount, setActiveAccount] = useState<Account | null>(null);
     const [newPseudoInput, setNewPseudoInput] = useState('');
-    const [isCreatingAccount, setIsCreatingAccount] = useState(false);
     const [accountsHydrated, setAccountsHydrated] = useState(false);
+    // Lu dès le premier rendu côté navigateur : un compte en attente n'est jamais annoncé, même un instant.
+    const [claims, setClaims] = useState<Claims>(() => {
+        try { return readClaims(localStorage); } catch { return {}; } // rendu serveur ou stockage refusé
+    });
+    const claimsRef = useRef(claims);
+    const activeRef = useRef(activeAccount);
+    const confirmedRef = useRef(onConfirmed);
+    useEffect(() => { activeRef.current = activeAccount; confirmedRef.current = onConfirmed; });
+
+    const updateClaims = useCallback((next: Claims) => {
+        claimsRef.current = next;
+        setClaims(next);
+    }, []);
+    const pending = !!activeAccount && claims[accountKey(activeAccount)] !== undefined;
+
+    useEffect(() => { setUnconfirmed(pending); return () => setUnconfirmed(false); }, [pending]);
+
+    // Enregistrement des comptes en attente, un à la fois : un serveur d'avant répond sans `claim`, sous un autre tag.
+    const sending = useRef<string | null>(null);
+    const retry = useRef<ReturnType<typeof setTimeout>>(undefined);
+    const sendClaim = useCallback(() => {
+        const key = Object.keys(claimsRef.current)[0];
+        if (!key || sending.current || !socket.connected) return;
+        sending.current = key;
+        socket.emit('create_account', { pseudo: key.slice(0, -5), tag: key.slice(-4), claim: claimsRef.current[key] });
+    }, []);
 
     useEffect(() => {
         function onAccountsInfo(infos: AccountInfo[]) {
             setAccountsInfo(infos || []);
         }
 
-        function onAccountCreated({ pseudo, tag }: { pseudo: string; tag: string }) {
-            const newAcc: Account = { pseudo, tag };
-            setAccounts(prev => {
-                const exists = prev.some(a => accountKey(a) === accountKey(newAcc));
-                const next = exists ? prev : [...prev, newAcc];
-                writeAccountsToStorage(next);
-                return next;
-            });
-            setAccountsInfo(prev => [...prev.filter(i => accountKey(i) !== accountKey(newAcc)), {
-                ...newAcc,
-                currentRoomId: null,
-                gameMode: null,
-                gameDifficulty: null,
-                gameLevel: null,
-            }]);
-            setActiveAccount(newAcc);
-            localStorage.setItem(ACTIVE_ACCOUNT_KEY, JSON.stringify(newAcc));
-            setNewPseudoInput('');
-            setIsCreatingAccount(false);
-            toast.success(`Compte ${pseudo}#${tag} créé`);
+        function onAccountCreated(reply: { pseudo: string; tag: string; claim?: string }) {
+            const key = reply.claim
+                ? Object.keys(claimsRef.current).find(k => claimsRef.current[k] === reply.claim)
+                : sending.current;
+            sending.current = null;
+            if (!key) return sendClaim(); // réponse en double
+            const sent = { pseudo: key.slice(0, -5), tag: key.slice(-4) };
+            let account: Account = { pseudo: reply.pseudo, tag: reply.tag };
+            try {
+                account = confirmAccount(localStorage, sessionStorage, sent, reply);
+            } catch { /* stockage refusé : le compte reste en mémoire */ }
+            const renamed = accountKey(account) !== key;
+            const next = { ...claimsRef.current };
+            delete next[key];
+            updateClaims(next);
+            if (renamed) {
+                setAccounts(prev => prev.map(a => (accountKey(a) === key ? account : a)));
+                setActiveAccount(prev => (prev && accountKey(prev) === key ? account : prev));
+                toast(`Tag déjà pris : vous êtes désormais ${account.pseudo}#${account.tag}`);
+            }
+            // Avant de relâcher la synchronisation de la partie : le serveur doit connaître le compte.
+            if (activeRef.current && accountKey(activeRef.current) === key) {
+                socket.emit('register_account', account);
+                setUnconfirmed(false);
+            }
+            confirmedRef.current?.(sent, account);
+            sendClaim();
         }
 
-        function onAccountError({ reason }: { reason: string }) {
-            setIsCreatingAccount(false);
-            toast.error(reason || 'Erreur compte');
+        function onAccountError({ reason, claim }: { reason: string; claim?: string }) {
+            if (claim && !Object.values(claimsRef.current).includes(claim)) return;
+            console.warn('Compte pas encore enregistré :', reason);
+            sending.current = null; // base indisponible : la partie continue, on réessaie
+            clearTimeout(retry.current);
+            retry.current = setTimeout(sendClaim, 5000);
         }
 
+        const onConnect = () => { sending.current = null; sendClaim(); };
+
+        socket.on('connect', onConnect);
         socket.on('accounts_info', onAccountsInfo);
         socket.on('account_created', onAccountCreated);
         socket.on('account_error', onAccountError);
+        sendClaim();
         return () => {
+            clearTimeout(retry.current);
+            sending.current = null;
+            socket.off('connect', onConnect);
             socket.off('accounts_info', onAccountsInfo);
             socket.off('account_created', onAccountCreated);
             socket.off('account_error', onAccountError);
         };
-    }, []);
+    }, [sendClaim, updateClaims]);
 
     // Register account with the server for presence + invite delivery
     useEffect(() => {
-        if (!activeAccount) return;
+        if (!activeAccount || pending) return;
         const send = () => socket.emit('register_account', activeAccount);
         if (socket.connected) send();
         socket.on('connect', send);
@@ -99,7 +145,7 @@ export function useAccounts() {
             socket.off('connect', send);
             socket.emit('unregister_account');
         };
-    }, [activeAccount]);
+    }, [activeAccount, pending]);
 
     // Hydrate accounts from localStorage on mount
     useEffect(() => {
@@ -110,14 +156,16 @@ export function useAccounts() {
     // Once hydrated (and socket is up), fetch live game info for those accounts
     useEffect(() => {
         if (!accountsHydrated) return;
-        if (accounts.length === 0) {
+        const known = accounts.filter(a => claims[accountKey(a)] === undefined);
+        if (known.length === 0) {
             setAccountsInfo([]);
             return;
         }
-        const send = () => socket.emit('fetch_accounts_info', accounts);
+        const send = () => socket.emit('fetch_accounts_info', known);
         if (socket.connected) send();
         else socket.once('connect', send);
-    }, [accountsHydrated, accounts]);
+        return () => { socket.off('connect', send); };
+    }, [accountsHydrated, accounts, claims]);
 
     const activate = (acc: Account) => {
         setActiveAccount(acc);
@@ -125,18 +173,26 @@ export function useAccounts() {
     };
 
     const createAccount = () => {
-        const trimmed = newPseudoInput.trim();
-        if (trimmed.length === 0 || isCreatingAccount) return;
-        setIsCreatingAccount(true);
-        const send = () => socket.emit('create_account', { pseudo: trimmed });
-        if (socket.connected) send();
-        else socket.once('connect', send);
+        const trimmed = newPseudoInput.trim().slice(0, 32); // comme sanitizePseudo côté serveur
+        if (trimmed.length === 0) return;
+        const { account, claim } = newAccount(trimmed, accounts);
+        const next = { ...claimsRef.current, [accountKey(account)]: claim };
+        try {
+            writeClaims(localStorage, next);
+            writeAccountsToStorage([...accounts, account]);
+        } catch { /* stockage refusé : le compte vit le temps de la page */ }
+        updateClaims(next);
+        setAccounts(prev => [...prev, account]);
+        setNewPseudoInput('');
+        try { activate(account); } catch { setActiveAccount(account); }
+        toast.success(`Compte ${account.pseudo}#${account.tag} créé`);
+        sendClaim();
     };
 
     const selectAccount = (acc: Account) => {
         activate(acc);
         // Refresh info for this single account so the resume prompt is up to date
-        socket.emit('fetch_accounts_info', [acc]);
+        if (claimsRef.current[accountKey(acc)] === undefined) socket.emit('fetch_accounts_info', [acc]);
     };
 
     const removeAccount = (acc: Account) => {
@@ -144,6 +200,12 @@ export function useAccounts() {
         setAccounts(next);
         writeAccountsToStorage(next);
         setAccountsInfo(prev => prev.filter(i => accountKey(i) !== accountKey(acc)));
+        if (claimsRef.current[accountKey(acc)] !== undefined) {
+            const kept = { ...claimsRef.current };
+            delete kept[accountKey(acc)];
+            writeClaims(localStorage, kept);
+            updateClaims(kept);
+        }
         if (activeAccount && accountKey(activeAccount) === accountKey(acc)) {
             setActiveAccount(null);
             localStorage.removeItem(ACTIVE_ACCOUNT_KEY);
@@ -159,12 +221,13 @@ export function useAccounts() {
         activeAccount,
         activate,
         switchAccount,
+        pending,
         homeProps: {
             accounts,
             accountsInfo,
             activeAccount,
+            accountPending: pending,
             newPseudoInput,
-            isCreatingAccount,
             onNewPseudoChange: setNewPseudoInput,
             onCreateAccount: createAccount,
             onSelectAccount: selectAccount,
@@ -175,6 +238,8 @@ export function useAccounts() {
 
 export interface HomeScreenProps extends Omit<NotificationStackProps, 'inGame'>, AccountPickerProps {
     activeAccount: Account | null;
+    /** Compte pas encore enregistré au serveur : amis « Hors ligne ». */
+    accountPending: boolean;
     setupOpen: boolean;
     initialConfig: MinesweeperConfig;
     onOpenSetup: (open: boolean) => void;
@@ -194,8 +259,8 @@ export default function HomeScreen({
     accounts,
     accountsInfo,
     activeAccount,
+    accountPending,
     newPseudoInput,
-    isCreatingAccount,
     onNewPseudoChange,
     onCreateAccount,
     onSelectAccount,
@@ -280,7 +345,7 @@ export default function HomeScreen({
                 <h1 className="font-black tracking-tighter">
                     DEMINEURS
                 </h1>
-                <p className="text-violet-200 text-xs mt-2 tracking-[.25em] uppercase font-semibold"><span className="whitespace-nowrap">Co-op</span> Minesweeper</p>
+                <p className="text-violet-200 text-xs mt-2 tracking-[.25em] uppercase font-semibold">Démineur <span className="whitespace-nowrap">Co-op</span></p>
             </div>
 
             {!activeAccount ? (
@@ -288,7 +353,6 @@ export default function HomeScreen({
                     accounts={accounts}
                     accountsInfo={accountsInfo}
                     newPseudoInput={newPseudoInput}
-                    isCreatingAccount={isCreatingAccount}
                     onNewPseudoChange={onNewPseudoChange}
                     onCreateAccount={onCreateAccount}
                     onSelectAccount={onSelectAccount}
@@ -305,7 +369,7 @@ export default function HomeScreen({
                                 <User className="w-4 h-4 text-cyan-accent" />
                             </div>
                             <div className="min-w-0">
-                                <div className="text-[10px] text-slate-400 uppercase tracking-widest">Connecté en tant que</div>
+                                <div className="text-[11px] text-slate-400 uppercase tracking-widest">Connecté en tant que</div>
                                 <div className="font-bold text-white truncate">
                                     {activeAccount.pseudo}
                                     <span className="font-mono text-slate-400 text-sm ml-0.5">#{activeAccount.tag}</span>
@@ -316,7 +380,7 @@ export default function HomeScreen({
                             onClick={onSwitchAccount}
                             className="shrink-0 text-xs font-bold text-slate-300 hover:text-white px-3 py-1.5 rounded-lg hover:bg-white/5 transition-colors"
                         >
-                            SWITCH
+                            CHANGER
                         </button>
                     </div>
 
@@ -338,14 +402,14 @@ export default function HomeScreen({
                                             ? (resumeIsHex ? 'VERSUS · HEXCELLS' : 'VERSUS · DÉMINEUR')
                                             : resumeIsHex
                                                 ? (resumeInfinite ? 'HEXCELLS INFINI' : 'HEXCELLS CLASSIQUE')
-                                                : (resumeInfinite ? 'INFINITE' : 'CLASSIC')}
+                                                : (resumeInfinite ? 'INFINI' : 'CLASSIQUE')}
                                     </span>
                                     <span className="text-slate-500 mx-1">·</span>
-                                    <span className="capitalize">{activeAccountInfo.gameDifficulty}</span>
+                                    <span>{difficultyLabel(activeAccountInfo.gameDifficulty)}</span>
                                     {isInfiniteMode(activeAccountInfo.gameMode) && activeAccountInfo.gameLevel && (
                                         <>
                                             <span className="text-slate-500 mx-1">·</span>
-                                            <span>Level {activeAccountInfo.gameLevel}</span>
+                                            <span>Niveau {activeAccountInfo.gameLevel}</span>
                                         </>
                                     )}
                                 </div>
@@ -354,7 +418,7 @@ export default function HomeScreen({
                                 onClick={() => onResumeGame(activeAccount, activeAccountInfo.currentRoomId as string)}
                                 className={`px-4 py-2 rounded-xl text-xs font-bold bg-gradient-to-r text-slate-950 hover:brightness-110 active:scale-95 transition-all ${resumeStyle.button}`}
                             >
-                                RESUME
+                                REPRENDRE
                             </button>
                         </motion.div>
                     )}
@@ -413,7 +477,7 @@ export default function HomeScreen({
                             onClick={() => onJoinRoom(joinCode)}
                             className="px-6 py-3 glass glass-sheen text-white rounded-2xl font-bold transition-colors hover:bg-white/10"
                         >
-                            JOIN
+                            REJOINDRE
                         </button>
                     </div>
                 </div>
@@ -448,6 +512,7 @@ export default function HomeScreen({
                 <SocialDrawer
                     isOpen={true}
                     variant="panel"
+                    offline={accountPending}
                     activePseudo={activeAccount.pseudo}
                     activeTag={activeAccount.tag}
                 />
@@ -473,6 +538,7 @@ export default function HomeScreen({
                     isOpen={homeSocialOpen}
                     onClose={() => setHomeSocialOpen(false)}
                     variant="drawer"
+                    offline={accountPending}
                     activePseudo={activeAccount.pseudo}
                     activeTag={activeAccount.tag}
                 />

@@ -24,6 +24,8 @@ import SocialDrawer from '@/components/SocialDrawer';
 import NotificationStack, { type NotificationStackProps } from '@/components/NotificationStack';
 import PlayerProfileModal from '@/components/versus/PlayerProfileModal';
 import { socket } from '@/utils/socket';
+import { difficultyLabel } from '@/utils/labels';
+import { copyText } from '@/utils/clipboard';
 import type { Account, VersusConfig, VersusLobbyState, VersusPlayer } from '@/utils/types';
 
 export interface VersusLobbyProps {
@@ -35,14 +37,6 @@ export interface VersusLobbyProps {
     pendingCount?: number;
 }
 
-const DIFFICULTY_LABELS: Record<string, string> = {
-    easy: 'Easy',
-    medium: 'Medium',
-    hard: 'Hard',
-    hardcore: 'Extrême',
-    custom: 'Custom',
-};
-
 function ConfigBadge({ icon, children }: { icon: ReactNode; children: ReactNode }) {
     return (
         <span className="glass px-3 py-1.5 rounded-xl text-xs font-bold text-slate-100 flex items-center gap-1.5 [&>svg]:w-3.5 [&>svg]:h-3.5 [&>svg]:text-coral-accent">
@@ -52,15 +46,15 @@ function ConfigBadge({ icon, children }: { icon: ReactNode; children: ReactNode 
     );
 }
 
-function difficultyLabel(config: VersusConfig): string | null {
+function boardSizeLabel(config: VersusConfig): string | null {
     if (config.gameType === 'hexcells') {
         const h = config.hexSettings;
         return h ? `${h.cols}×${h.rows}` : null;
     }
     const m = config.minesweeperConfig;
     if (!m) return null;
-    if (m.difficulty === 'custom' && m.rows && m.cols) return `Custom ${m.rows}×${m.cols}`;
-    return DIFFICULTY_LABELS[m.difficulty] ?? m.difficulty;
+    if (m.difficulty === 'custom' && m.rows && m.cols) return `Personnalisé ${m.rows}×${m.cols}`;
+    return difficultyLabel(m.difficulty);
 }
 
 interface PlayerCardProps {
@@ -98,7 +92,7 @@ function PlayerCard({ title, icon, player, fallbackLabel, isMe, onSelect }: Play
                         )}
                     </span>
                     {isMe && (
-                        <span className="px-1.5 py-0.5 rounded-md text-[10px] font-bold border bg-rose-400/15 text-rose-200 border-rose-300/30 shrink-0">
+                        <span className="px-1.5 py-0.5 rounded-md text-[11px] font-bold border bg-rose-400/15 text-rose-200 border-rose-300/30 shrink-0">
                             Vous
                         </span>
                     )}
@@ -171,19 +165,14 @@ export default function VersusLobby({
         p && p.accountKey !== selfKey ? () => setProfileKey(p.accountKey) : undefined;
 
     const copyCode = async () => {
-        try {
-            await navigator.clipboard.writeText(lobby.roomId);
-        } catch {
-            toast.error('Copie impossible');
-            return;
-        }
+        if (!await copyText(lobby.roomId)) return;
         toast.success('Code du salon copié');
         setCopied(true);
         if (copyTimer.current) clearTimeout(copyTimer.current);
         copyTimer.current = setTimeout(() => setCopied(false), 2000);
     };
 
-    const difficulty = difficultyLabel(config);
+    const difficulty = boardSizeLabel(config);
     const hp = config.gameType === 'minesweeper' ? config.minesweeperConfig?.hp : undefined;
 
     return (

@@ -1,13 +1,14 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import type { RefObject } from "react";
+import type { CSSProperties, RefObject } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   ArrowLeft, Bomb, Eye, EyeOff, Flag as FlagIcon, Heart, Lightbulb, Loader2,
   MousePointer2, Radar, Scale, Skull, Trophy, Users, Zap,
 } from "lucide-react";
 import { socket } from "@/utils/socket";
+import { requireOnline } from "@/utils/online";
 import GameContainer from "@/components/GameContainer";
 import Grid from "@/components/Grid";
 import MiniMap from "@/components/MiniMap";
@@ -18,12 +19,14 @@ import NotificationStack, { type NotificationStackProps } from "@/components/Not
 import { useSessionStore } from "@/store/session";
 import { hasValidHexGrid, hexMark, normalizeHexView, resolveHexLineSegments } from "@/utils/hexView";
 import { closedCellGesture, parseCellKey, type CellGesture, type CellMark } from "@/utils/gestures";
+import type { Blocked, LocalAction } from "@/engine/versusLocal";
+import type { StartCell } from "@/engine/versusSession";
 import { useCellGestures } from "@/utils/useCellGestures";
-import { cellKey, hexCanReveal, hexCellState, hexMarkTarget, overlayHexGrid, startBlocksMarks } from "@/utils/cellRules";
+import { cellKey, hexCanReveal, hexCellState, hexMarkTarget, msMarkTarget, overlayHexGrid, startBlocksMarks } from "@/utils/cellRules";
 import { emitWithAck, MARK_ACK_MS, REVEAL_ACK_MS, type AckResult } from "@/utils/ackEmit";
 import { useCellFlow } from "@/utils/useCellFlow";
 import CellMarkMenu from "@/components/CellMarkMenu";
-import { gridHeight, mineBoardStyle } from "@/utils/boardFit";
+import { gridHeight, mineBoardStyle, MOBILE_BOARD_QUERY } from "@/utils/boardFit";
 import type {
   Account, GridData, HexBoardView, HexCellView, HexLineSegment, HexOrientation, HexSettings,
   OpponentSummary, VersusBoardState, VersusHexState, VersusMatchEnd, VersusMatchStart,
@@ -51,6 +54,12 @@ export interface VersusGameProps {
   activeAccount: Account | null;
   notificationProps?: Omit<NotificationStackProps, "inGame">;
   pendingCount?: number;
+  /** Plateau joué chez le client (engine/versusSession.ts) : les gestes passent par là, sans attendre le serveur. */
+  onPlay?: ((action: LocalAction) => void) | null;
+  /** Réplique verrouillée : plateau suivant ou résultat attendu, autre onglet. */
+  blocked?: Blocked | null;
+  /** « Prêt » du départ synchronisé (case de départ en Full, bouton en Flash). */
+  onReady: (startCell: StartCell | null) => void;
 }
 
 type LastHint = NonNullable<VersusGameProps["lastHint"]>;
@@ -160,7 +169,7 @@ function subscribeResize(cb: () => void): () => void {
   window.addEventListener("resize", cb);
   return () => window.removeEventListener("resize", cb);
 }
-const getIsMobile = () => window.innerWidth < 768;
+const getIsMobile = () => window.matchMedia(MOBILE_BOARD_QUERY).matches;
 const getIsMobileServer = () => false;
 
 // === Hearts ===
@@ -198,7 +207,6 @@ interface VersusHexBoardProps {
   roomId: string;
   disabled: boolean;
   mobileFlagMode: boolean;
-  isMobile: boolean;
   isExploding: boolean;
   hintKey: string | null;
   startCell: { col: number; row: number } | null;
@@ -210,11 +218,13 @@ interface VersusHexBoardProps {
   marksLocked?: boolean;
   /** Changes with the board (next board of the match). */
   resetKey: number;
+  onPlay?: ((action: LocalAction) => void) | null;
+  onReady: (startCell: StartCell | null) => void;
 }
 
 function VersusHexBoard({
-  view, settings, roomId, disabled, mobileFlagMode, isMobile, isExploding, hintKey, startCell, scrollRef,
-  lockToCell = null, lockReady = false, marksLocked = false, resetKey,
+  view, settings, roomId, disabled, mobileFlagMode, isExploding, hintKey, startCell, scrollRef,
+  lockToCell = null, lockReady = false, marksLocked = false, resetKey, onPlay = null, onReady,
 }: VersusHexBoardProps) {
   const { orient, gameState, minesPlaced } = view;
   const showConsecutive = settings?.showConsecutive ?? true;
@@ -232,6 +242,8 @@ function VersusHexBoard({
 
   const reveal = (col: number, row: number) => {
     if (disabled || !hexCanReveal(grid[col]?.[row], gameState)) return;
+    if (lockToCell != null) return onReady(lockToCell);
+    if (onPlay) return onPlay({ k: "o", x: col, y: row });
     flow.press(cellKey(col, row), () => emitWithAck(socket, "versus:hex_reveal", { roomId, col, row }, REVEAL_ACK_MS));
   };
 
@@ -239,6 +251,7 @@ function VersusHexBoard({
     if (disabled || marksLocked || lockToCell != null) return;
     const target = hexMarkTarget(grid[col]?.[row], gameState, mark);
     if (target === null) return;
+    if (onPlay) return onPlay({ k: "f", x: col, y: row, mark: target });
     flow.mark(cellKey(col, row), target, () => emitWithAck(socket, "versus:hex_flag", { roomId, col, row, mark: target }, MARK_ACK_MS));
   };
 
@@ -308,11 +321,6 @@ function VersusHexBoard({
   return (
     <>
       <style>{`
-        @keyframes hex-board-drift {
-          0%   { background-position: 0% 0%; }
-          50%  { background-position: 100% 100%; }
-          100% { background-position: 0% 0%; }
-        }
         .hex-board-bg {
           background: linear-gradient(
             135deg,
@@ -322,30 +330,24 @@ function VersusHexBoard({
             #0d1c30 75%,
             #101428 100%
           );
-          background-size: 250% 250%;
-          animation: hex-board-drift 55s ease-in-out infinite;
         }
       `}</style>
       <div
-        className="board-slot w-full"
+        className="board-slot hex-slot float-slot w-full"
         style={{ maxWidth: `min(99vw, ${Math.max(svgW + 24, 480)}px)` }}
       >
+        {/* Gradient background (.hex-board-bg, statique), painted on the frame: it stays put while the board scrolls. */}
         <div
           ref={scrollRef}
-          className="game-board board-scroll relative overflow-auto rounded-xl md:rounded-2xl border border-white/[0.08] shadow-[0_20px_60px_-15px_rgba(0,0,0,0.7)] w-full max-h-[calc(100dvh-260px)] md:max-h-[calc(100dvh-240px)]"
+          className="game-board board-scroll hex-board-bg relative overflow-auto rounded-xl md:rounded-2xl border border-white/[0.08] shadow-[0_20px_60px_-15px_rgba(0,0,0,0.7)] w-full max-h-[calc(100dvh-260px)] md:max-h-[calc(100dvh-240px)]"
           style={{ touchAction: "pan-x pan-y" }}
         >
-          {/* Animated gradient background — drifts top-left → bottom-right */}
-          <div
-            className="hex-board-bg absolute inset-0 pointer-events-none"
-            style={{ borderRadius: "inherit", minWidth: isMobile ? svgW + 4 : undefined, minHeight: isMobile ? svgH + 4 : undefined }}
-          />
-          <div {...gestures.boardProps} className="relative p-0.5 md:p-1.5">
+          <div {...gestures.boardProps} className="relative w-max mx-auto p-0.5 md:p-1.5">
             <svg
               viewBox={`0 0 ${svgW} ${svgH}`}
               preserveAspectRatio="xMidYMid meet"
-              className={disabled ? "pointer-events-none" : undefined}
-              style={{ width: isMobile ? svgW : "100%", height: "auto", display: "block", touchAction: "pan-x pan-y", minWidth: isMobile ? svgW : undefined }}
+              className={disabled ? "hex-svg pointer-events-none" : "hex-svg"}
+              style={{ "--svg-w": svgW, "--svg-h": svgH, height: "auto", display: "block", touchAction: "pan-x pan-y" } as CSSProperties}
               onContextMenu={e => e.preventDefault()}
             >
               <defs>
@@ -643,22 +645,22 @@ function MatchEndModal({
         <p className="text-slate-300 mb-4 md:mb-6 text-sm md:text-base">{reasonLabel(matchEnd.reason)}</p>
 
         <div className="grid grid-cols-3 gap-2 mb-5 md:mb-6">
-          <div className="glass rounded-2xl p-2.5 md:p-3">
-            <div className="text-[10px] text-slate-500 uppercase tracking-[0.14em] font-bold mb-1">Vos plateaux</div>
+          <div className="glass rounded-2xl px-0.5 py-2.5 md:p-3">
+            <div className="whitespace-nowrap text-[10px] md:text-[11px] text-slate-500 uppercase md:tracking-[0.06em] font-bold mb-1">Vos plateaux</div>
             <div className="text-xl md:text-2xl font-black font-mono tabular-nums text-white">{myBoards}</div>
             {sameBoardCount && myProgressPct !== undefined && (
               <div className="text-xs font-mono tabular-nums text-cyan-300">{Math.round(myProgressPct)}%</div>
             )}
           </div>
-          <div className="glass rounded-2xl p-2.5 md:p-3">
-            <div className="text-[10px] text-slate-500 uppercase tracking-[0.14em] font-bold mb-1">Adversaire</div>
+          <div className="glass rounded-2xl px-0.5 py-2.5 md:p-3">
+            <div className="whitespace-nowrap text-[10px] md:text-[11px] text-slate-500 uppercase md:tracking-[0.06em] font-bold mb-1">Adversaire</div>
             <div className="text-xl md:text-2xl font-black font-mono tabular-nums text-white">{opponentBoards}</div>
             {sameBoardCount && opponentProgressPct !== undefined && (
               <div className="text-xs font-mono tabular-nums text-rose-300">{Math.round(opponentProgressPct)}%</div>
             )}
           </div>
-          <div className="glass rounded-2xl p-2.5 md:p-3">
-            <div className="text-[10px] text-slate-500 uppercase tracking-[0.14em] font-bold mb-1">Durée</div>
+          <div className="glass rounded-2xl px-0.5 py-2.5 md:p-3">
+            <div className="whitespace-nowrap text-[10px] md:text-[11px] text-slate-500 uppercase md:tracking-[0.06em] font-bold mb-1">Durée</div>
             <div className="text-xl md:text-2xl font-black font-mono tabular-nums text-white">{formatDuration(durationMs)}</div>
           </div>
         </div>
@@ -711,10 +713,10 @@ function MatchEndModal({
 }
 
 // === Flash synchronized start: the board stays hidden until both players press READY ===
-function FlashReadyCard({ roomId, myReady, opponentReady }: {
-  roomId: string;
+function FlashReadyCard({ myReady, opponentReady, onReady }: {
   myReady: boolean;
   opponentReady: boolean;
+  onReady: () => void;
 }) {
   const urgent = !myReady && opponentReady;
   const waiting = myReady && !opponentReady;
@@ -761,7 +763,7 @@ function FlashReadyCard({ roomId, myReady, opponentReady }: {
         </button>
       ) : (
         <button
-          onClick={() => socket.emit("versus:start_ready", { roomId })}
+          onClick={onReady}
           className={`w-full py-3.5 md:py-4 bg-gradient-to-r from-emerald-300 to-teal-300 text-slate-950 font-black text-lg md:text-xl rounded-2xl shadow-[0_0_32px_-4px_rgba(52,211,153,0.8)] hover:brightness-110 active:scale-[0.98] transition-all ${
             opponentReady ? "animate-pulse" : ""
           }`}
@@ -837,7 +839,7 @@ export default function VersusGame({
   match, boardIndex, boardState, boardsCleared, overtime, transitionGrid, isTransitioning,
   opponent, isExploding, lastHint, matchEnd,
   rematchWantedByMe, rematchWantedByOpponent, onForfeit, onRematch, onLeave,
-  activeAccount, notificationProps, pendingCount = 0,
+  activeAccount, notificationProps, pendingCount = 0, onPlay = null, blocked = null, onReady,
 }: VersusGameProps) {
   const [isScanning, setIsScanning] = useState(false);
   const [mobileFlagMode, setMobileFlagMode] = useState(false);
@@ -968,7 +970,7 @@ export default function VersusGame({
     const totalSafe = Math.max(0, activeCount - (Number.isFinite(hexView.totalMines) ? hexView.totalMines : 0));
     myProgressPct = totalSafe > 0 ? Math.min(100, Math.max(0, Math.round((100 * openedSafe) / totalSafe))) : 0;
   }
-  const canInteract = !matchEnd && !isTransitioning && myAlive;
+  const canInteract = !matchEnd && !isTransitioning && myAlive && !blocked;
 
   // Grid's deferred tap callbacks may run after the board has been locked.
   useLayoutEffect(() => {
@@ -979,6 +981,18 @@ export default function VersusGame({
   // The server only sends a start cell for the first board of a Full match; it stays marked.
   const msStartMarker = boardIndex === 0 && isMs ? msState.startCell ?? null : null;
   const hexStartMarker = boardIndex === 0 && !isMs ? hexState.startCell ?? null : null;
+
+  // Grand plateau : la case de départ peut être hors champ. On fait défiler le plateau (pas la page) jusqu'à elle.
+  const startKey = msStartMarker ? `${msStartMarker.x},${msStartMarker.y}`
+    : hexStartMarker ? `${hexStartMarker.col},${hexStartMarker.row}` : null;
+  useEffect(() => {
+    const board = (isMs ? boardRef : hexBoardRef).current;
+    const cell = startKey ? board?.querySelector(`[data-cell="${startKey}"]`) : null;
+    if (!board || !cell) return;
+    const b = board.getBoundingClientRect();
+    const c = cell.getBoundingClientRect();
+    board.scrollBy({ left: c.left + c.width / 2 - b.left - b.width / 2, top: c.top + c.height / 2 - b.top - b.height / 2 });
+  }, [startKey, isMs, isMobile, flashReadyActive]);
 
   // === Start-cell hints (Full style) ===
   const msStartCell = boardIndex === 0 && isMs && style === "full" && canInteract && msState.startCell
@@ -1010,6 +1024,8 @@ export default function VersusGame({
 
   const useHint = () => {
     if (hintDisabled) return;
+    if (onPlay) return onPlay({ k: "h" });
+    if (!requireOnline(socket)) return;
     socket.emit("versus:hex_hint", { roomId: match.roomId });
   };
 
@@ -1023,16 +1039,16 @@ export default function VersusGame({
       className="glass glass-sheen shrink-0 inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-black tracking-widest text-slate-200 hover:text-white transition-colors"
     >
       <ArrowLeft size={14} />
-      <span className="hidden sm:inline">Menu</span>
+      <span className="duel-word hidden sm:inline">Menu</span>
     </button>
   );
   const styleBadge = (
-    <span className="glass px-2 py-0.5 rounded-md text-[10px] md:text-[11px] font-black tracking-widest text-coral-accent">
+    <span className="glass px-2 py-0.5 rounded-md text-[11px] font-black tracking-widest text-coral-accent">
       {style === "full" ? "FULL" : "FLASH"}
     </span>
   );
   const gameBadge = (
-    <span className="glass px-2 py-0.5 rounded-md text-[10px] md:text-[11px] font-black tracking-widest text-slate-200">
+    <span className="glass px-2 py-0.5 rounded-md text-[11px] font-black tracking-widest text-slate-200">
       {isMs ? "DÉMINEUR" : "HEXCELLS"}
     </span>
   );
@@ -1057,7 +1073,8 @@ export default function VersusGame({
       }`}
     >
       <Radar className="w-3.5 h-3.5" />
-      Scanner · {scansAvailable}
+      <span className="duel-word max-md:sr-only">Scanner ·</span>
+      {scansAvailable}
     </button>
   ) : (
     <button
@@ -1071,12 +1088,20 @@ export default function VersusGame({
       }`}
     >
       <Lightbulb className="w-3.5 h-3.5" />
-      Aide · {hintsLeft}
+      <span className="duel-word max-md:sr-only">Aide ·</span>
+      {hintsLeft}
     </button>
   );
   const heartsEl = (
     <span className="flex items-center gap-1 glass px-2 md:px-2.5 py-1 rounded-lg" title="Mes cœurs">
-      <Hearts hp={hp} maxHp={maxHp} infinite={infiniteHearts} />
+      {!infiniteHearts && (
+        <span className="min-[400px]:hidden flex items-center gap-1 text-rose-300 font-mono font-bold text-xs tabular-nums">
+          <Heart className="w-3.5 h-3.5 text-rose-400 fill-rose-400/40" />{hp}
+        </span>
+      )}
+      <span className={`${infiniteHearts ? "" : "max-[399px]:hidden "}flex items-center gap-1`}>
+        <Hearts hp={hp} maxHp={maxHp} infinite={infiniteHearts} />
+      </span>
     </span>
   );
   const endBtn = matchEnd ? (
@@ -1096,12 +1121,14 @@ export default function VersusGame({
       title="Abandonner la partie"
       className={`flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs font-bold transition-all glass-sheen ${
         confirmForfeit
-          ? "glass-tint-coral text-rose-200 ring-1 ring-rose-300/60 shadow-[0_0_18px_-3px_rgba(251,113,133,0.65)]"
+          ? "max-md:px-1 max-md:text-[11px] glass-tint-coral text-rose-200 ring-1 ring-rose-300/60 shadow-[0_0_18px_-3px_rgba(251,113,133,0.65)]"
           : "glass text-slate-300 hover:text-white"
       }`}
     >
-      {confirmForfeit ? <Skull className="w-3.5 h-3.5" /> : <FlagIcon className="w-3.5 h-3.5" />}
-      {confirmForfeit ? "Confirmer ?" : <span className="hidden sm:inline">Abandonner</span>}
+      {confirmForfeit ? <Skull className="max-md:hidden w-3.5 h-3.5" /> : <FlagIcon className="w-3.5 h-3.5" />}
+      {confirmForfeit
+        ? <><span className="max-md:hidden">Confirmer ?</span><span className="md:hidden">Sûr ?</span></>
+        : <span className="duel-word max-md:hidden">Abandonner</span>}
     </button>
   );
 
@@ -1128,9 +1155,9 @@ export default function VersusGame({
 
   return (
     <GameContainer isExploding={isExploding} theme="coral">
-      <div className={`game-stage flex flex-col items-center w-full p-2 ${isMs ? "md:p-1" : "md:p-4"}`}>
+      <div className={`game-stage flex flex-col items-center w-full p-1 ${isMs ? "" : "md:p-2"}`}>
         {/* Opponent bar + personal HUD — sticky, float above the board */}
-        <div className={`w-full max-w-6xl mb-3 ${isMs ? "md:mb-2" : "md:mb-5"} sticky top-0 z-30 flex flex-col gap-1.5 md:gap-2`}>
+        <div className="hud-stack duel-stack w-full max-w-6xl mb-2 sticky top-0 z-30 flex flex-col gap-1.5 md:gap-2">
           <OpponentBar
             opponent={opponent}
             format={match.config.format}
@@ -1149,8 +1176,7 @@ export default function VersusGame({
             <div className="flex items-center gap-2.5">
               {backBtn}
               <span className="text-sm font-black tracking-widest text-coral-accent whitespace-nowrap">{boardLabel}</span>
-              {styleBadge}
-              {gameBadge}
+              <span className="duel-badges contents">{styleBadge}{gameBadge}</span>
             </div>
             <div className="flex items-center gap-2 text-sm font-mono">
               {minesEl}
@@ -1160,27 +1186,17 @@ export default function VersusGame({
             </div>
           </div>
 
-          {/* Mobile HUD — compact bar */}
-          <div className="duel-hud flex md:hidden flex-col gap-1.5 hud-capsule glass-tint-coral rounded-2xl px-2.5 py-2">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 min-w-0">
-                {backBtn}
-                <span className="text-xs font-black tracking-widest text-coral-accent whitespace-nowrap">{boardLabel}</span>
-              </div>
-              <div className="flex items-center gap-1.5">
-                {styleBadge}
-                {gameBadge}
-              </div>
+          {/* Mobile HUD — compact bar, one row (wraps only if it cannot fit) */}
+          <div className="duel-hud flex flex-wrap md:hidden items-center justify-between gap-1 hud-capsule glass-tint-coral rounded-2xl px-2 py-1">
+            <div className="flex items-center gap-1 min-w-0">
+              {backBtn}
+              <span className="text-[11px] font-black text-coral-accent whitespace-nowrap">{boardLabel.replace(" / ", "/")}</span>
             </div>
-            <div className="flex items-center justify-between gap-1.5 flex-wrap">
-              <div className="flex items-center gap-1.5">
-                {minesEl}
-                {heartsEl}
-              </div>
-              <div className="flex items-center gap-1.5">
-                {toolBtn}
-                {endBtn}
-              </div>
+            <div className="flex items-center gap-1 ml-auto">
+              {minesEl}
+              {heartsEl}
+              {toolBtn}
+              {endBtn}
             </div>
           </div>
         </div>
@@ -1219,11 +1235,19 @@ export default function VersusGame({
           <OvertimeBanner overtime={overtime} iAmFallen={iAmFallen} opponent={opponent} myProgressPct={myProgressPct} />
         )}
 
+        {/* Réplique verrouillée : en surimpression, le plateau ne bouge pas. */}
+        {!matchEnd && blocked && blocked !== "superseded" && (
+          <div role="status" className="gen-pill fixed left-1/2 -translate-x-1/2 z-40 glass-strong rounded-full px-4 py-1.5 flex items-center gap-2 text-xs text-slate-200 pointer-events-none">
+            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            {blocked === "next_board" ? "Plateau suivant…" : "En attente du résultat"}
+          </div>
+        )}
+
         {/* Board (hidden behind the READY card during the Flash synchronized start) */}
         {flashReadyActive ? (
-          <FlashReadyCard roomId={match.roomId} myReady={startSync.myReady} opponentReady={startSync.opponentReady} />
+          <FlashReadyCard myReady={startSync.myReady} opponentReady={startSync.opponentReady} onReady={() => onReady(null)} />
         ) : isMs ? (
-          <div className="board-slot mine-slot w-full">
+          <div className="board-slot mine-slot float-slot w-full">
             <div
               ref={boardRef}
               className="board-scroll mine-board glass-strong p-1.5 rounded-xl md:rounded-2xl overflow-auto max-h-[calc(100dvh-220px)]"
@@ -1255,14 +1279,26 @@ export default function VersusGame({
                     highlightCell={msStartMarker}
                     lockToCell={cellSyncActive ? (msState.startCell ?? null) : null}
                     lockReady={cellSyncActive ? startSync.myReady : false}
-                    optimistic
+                    // Réplique locale : rien à attendre. Départ : le clic perdu dans une coupure est retenu.
+                    optimistic={!onPlay && !cellSyncActive}
                     marksLocked={startBlocksMarks(startSync)}
-                    onCellClick={(x, y) => canInteractRef.current
-                      ? emitWithAck(socket, "versus:ms_click", { roomId: match.roomId, x, y }, REVEAL_ACK_MS) : REFUSED}
-                    onCellFlag={(x, y, mark) => canInteractRef.current
-                      ? emitWithAck(socket, "versus:ms_flag", { roomId: match.roomId, x, y, mark }, MARK_ACK_MS) : REFUSED}
-                    onCellScan={(x, y) => canInteractRef.current
-                      ? emitWithAck(socket, "versus:ms_scan", { roomId: match.roomId, x, y }, REVEAL_ACK_MS) : REFUSED}
+                    onCellClick={(x, y) => {
+                      if (!canInteractRef.current) return REFUSED;
+                      if (cellSyncActive) return onReady({ x, y });
+                      if (onPlay) return onPlay({ k: "o", x, y });
+                      return emitWithAck(socket, "versus:ms_click", { roomId: match.roomId, x, y }, REVEAL_ACK_MS);
+                    }}
+                    onCellFlag={(x, y, mark) => {
+                      if (!canInteractRef.current || startBlocksMarks(startSync)) return REFUSED;
+                      if (!onPlay) return emitWithAck(socket, "versus:ms_flag", { roomId: match.roomId, x, y, mark }, MARK_ACK_MS);
+                      const target = msMarkTarget(msGrid[y]?.[x], mark);
+                      if (target !== null) onPlay({ k: "f", x, y, mark: target });
+                    }}
+                    onCellScan={(x, y) => {
+                      if (!canInteractRef.current) return REFUSED;
+                      if (onPlay) return onPlay({ k: "s", x, y });
+                      return emitWithAck(socket, "versus:ms_scan", { roomId: match.roomId, x, y }, REVEAL_ACK_MS);
+                    }}
                   />
                 </motion.div>
               </div>
@@ -1275,7 +1311,6 @@ export default function VersusGame({
             roomId={match.roomId}
             disabled={!canInteract}
             mobileFlagMode={mobileFlagMode}
-            isMobile={isMobile}
             isExploding={isExploding}
             hintKey={hintKey}
             startCell={hexStartMarker}
@@ -1284,6 +1319,8 @@ export default function VersusGame({
             lockReady={cellSyncActive ? startSync.myReady : false}
             marksLocked={startBlocksMarks(startSync)}
             resetKey={boardIndex}
+            onPlay={onPlay}
+            onReady={onReady}
           />
         ) : (
           <div className="glass px-4 py-3 rounded-2xl text-sm text-slate-400">Chargement du plateau…</div>
@@ -1313,7 +1350,7 @@ export default function VersusGame({
         {/* ── Mobile-only controls: minimap toggle + flag/click toggle ── */}
         {!matchEnd && (
           <div
-            className="game-actions md:hidden fixed z-[35] flex items-center gap-2"
+            className="game-actions hidden max-md:flex pointer-coarse:flex fixed z-[35] items-center gap-2"
             style={{
               right: "max(1rem, env(safe-area-inset-right))",
               bottom: "max(1rem, env(safe-area-inset-bottom))",

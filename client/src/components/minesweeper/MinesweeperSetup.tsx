@@ -62,11 +62,11 @@ export function roomParams(c: MinesweeperConfig) {
 }
 
 const DIFFICULTIES: { key: string; label: string }[] = [
-    { key: 'easy', label: 'Easy' },
-    { key: 'medium', label: 'Medium' },
-    { key: 'hard', label: 'Hard' },
+    { key: 'easy', label: 'Facile' },
+    { key: 'medium', label: 'Moyen' },
+    { key: 'hard', label: 'Difficile' },
     { key: 'hardcore', label: 'Extrême' },
-    { key: 'custom', label: 'Custom' },
+    { key: 'custom', label: 'Perso' },
 ];
 
 const HEART_STEPS: InfiniteOptions['heartEvery'][] = [3, 4, 5];
@@ -144,7 +144,7 @@ export default function MinesweeperSetup({ initialConfig, onCancel, onStartGame,
         <SetupPanel
             theme={theme}
             icon={infinite ? <Zap /> : <Activity />}
-            title="Setup Game"
+            title="Configurer la partie"
             subtitle="Démineur"
             onCancel={onCancel}
         >
@@ -189,11 +189,11 @@ export default function MinesweeperSetup({ initialConfig, onCancel, onStartGame,
                 >
                     <div className={`flex items-center gap-2 mb-1 ${infinite ? 'text-violet-accent' : 'text-cyan-accent'}`}>
                         <Settings className="w-4 h-4" />
-                        <span className="font-bold text-sm uppercase tracking-wider">Custom Configuration</span>
+                        <span className="font-bold text-sm uppercase tracking-wider">Configuration personnalisée</span>
                     </div>
 
                     <RangeSlider
-                        label="Grid Size"
+                        label="Taille de la grille"
                         min={0}
                         max={18}
                         value={config.gridStep}
@@ -202,7 +202,7 @@ export default function MinesweeperSetup({ initialConfig, onCancel, onStartGame,
                     />
 
                     <RangeSlider
-                        label="Bomb Density (1 Mine / X Cells)"
+                        label="Densité (1 mine pour X cases)"
                         min={3.0}
                         max={6.0}
                         step={0.2}
@@ -211,11 +211,11 @@ export default function MinesweeperSetup({ initialConfig, onCancel, onStartGame,
                         formatValue={(v) => v.toFixed(1)}
                     />
                     <div className="text-right text-xs text-slate-400 -mt-3">
-                        Total Mines: <span className="text-white font-bold">{mines}</span>
+                        Total de mines : <span className="text-white font-bold">{mines}</span>
                     </div>
 
                     <RangeSlider
-                        label="Scanners Available"
+                        label="Scanners disponibles"
                         min={0}
                         max={10}
                         value={config.scanners}
@@ -225,14 +225,14 @@ export default function MinesweeperSetup({ initialConfig, onCancel, onStartGame,
 
                     <div className="flex items-center justify-between py-1 gap-3">
                         <label className="text-slate-300/80 text-xs font-semibold uppercase tracking-[0.15em] max-w-[70%]">
-                            Allow Double Numbers On Same Case
+                            Doubles chiffres sur une même case
                         </label>
-                        <Toggle on={config.allowLying} onClick={() => patch({ allowLying: !config.allowLying })} label="Allow Double Numbers" />
+                        <Toggle on={config.allowLying} onClick={() => patch({ allowLying: !config.allowLying })} label="Doubles chiffres" />
                     </div>
 
                     {config.allowLying && (
                         <RangeSlider
-                            label="Double Number Chance (%)"
+                            label="Chance de double chiffre (%)"
                             min={10}
                             max={25}
                             step={1}
@@ -314,7 +314,7 @@ export default function MinesweeperSetup({ initialConfig, onCancel, onStartGame,
             {/* HP */}
             <div className="space-y-3">
                 <RangeSlider
-                    label="Health Points (HP)"
+                    label="Points de vie (PV)"
                     min={1}
                     max={10}
                     value={config.hp}
@@ -331,7 +331,7 @@ export default function MinesweeperSetup({ initialConfig, onCancel, onStartGame,
                         : 'bg-linear-to-r from-cyan-300 to-sky-400 text-slate-950 shadow-[0_10px_40px_-10px_rgba(56,189,248,0.6)]'
                 }`}
             >
-                START GAME
+                LANCER LA PARTIE
             </button>
         </SetupPanel>
     );

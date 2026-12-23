@@ -198,7 +198,7 @@ export default function HexcellsSetup({ initialConfig, onCancel, onStartGame, on
         <SetupPanel
             theme={theme}
             icon={infinite ? <Zap /> : <Hexagon />}
-            title="Setup Game"
+            title="Configurer la partie"
             subtitle="Hexcells"
             onCancel={onCancel}
         >
